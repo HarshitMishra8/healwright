@@ -366,3 +366,15 @@ interpreter on this Mac; CI checks it for real).
    rename repo; PyPI name check.
 5. Idea: when two candidates tie on intent words ("Continue" vs "Continue Shopping"),
    prefer the one whose text matches the intent most exactly.
+
+### Later the same day: CI and demo script
+- Harshit committed and pushed (`420305e`). **CI green** on Python 3.10 and 3.13 (2m 7s), so
+  the code works on 3.10 for real, not just "parses".
+- Wrote `docs/DEMO_SCRIPT.md`: 8 shots in 2 minutes, with exact commands and expected output.
+  Every command was run in a scratch venv first. Findings:
+  - The "plain Playwright breaks" shot uses `healwright export ... --base-url "$V2"` and
+    needs `pip install pytest-playwright` (demo only, not a project dependency). It fails after
+    Playwright's default **30s** timeout, so the script says to jump-cut that wait.
+  - The full test suite still passes with `pytest-playwright` installed (checked).
+  - Demo numbers: v1 first run 0.9-4.1s (4 found); v2 heal 7.2s, 4/4 healed by the heuristic
+    (confidence 0.58, 0.72, 0.58, 0.55).
