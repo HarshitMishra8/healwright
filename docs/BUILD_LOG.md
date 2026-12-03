@@ -626,3 +626,34 @@ dists don't own the same files). Command and imports unchanged.
 
 **Order matters:** rename the repo on GitHub *before* pushing this, or the README badge points
 to a repo that doesn't exist yet. Steps are in chat.
+
+## Session 13: 2026-12-03, first real LLM benchmark (D-034)
+
+Harshit asked to finish what was left. No Gemini key in this shell (and keys are never written
+here), but Ollama was installed: started `ollama serve`, pulled `llama3.2` (about 2 GB; remove
+with `ollama rm llama3.2`), and ran
+`HEALWRIGHT_PROVIDER=ollama python benchmarks/run_benchmark.py --llm --llm-delay 0 --llm-max 1000`
+(20 seeds, 1,181s).
+
+| | Correct | Wrong | Refused | Errors |
+|---|---|---|---|---|
+| Heuristic | 624 | 2 | 286 | - |
+| llama3.2 on those 286 | 197 | **85** | 2 | 2 |
+| Together (of 912) | **821 (90%)** | **87** | | |
+
+By level, the LLM's wrong picks: small 0, medium 11 (51 correct), big 74 (144 correct).
+By scenario: login demo 21/21 correct; saucedemo checkout 72 correct / 51 wrong (six look-alike
+product buttons, "Finish" → "Place order"); signup form 88 / 24.
+
+**Lesson:** "LLM as a fallback" is only as safe as the model. A 3B local model fixes many
+refusals but turns the heuristic's 2 wrong picks into 87. Written into README and D-034; possible
+guards listed there, not implemented (ask first).
+
+### Not done, and why
+- **Gemini numbers:** need Harshit's key in their own terminal (commands in benchmarks/README.md).
+- **Repo rename:** `HarshitMishra8/healwright_` still exists and `healwright` doesn't; the local
+  commit `21ba788` is not pushed (`git push` can't reach a repo that doesn't exist yet). Harshit
+  needs to rename on GitHub (and first move the old private `Healwright` repo, if it exists).
+- **Demo video:** recording and voice are Harshit's; the script (`docs/DEMO_SCRIPT.md`) is ready.
+
+Tests: 67 passed (no code changed this session).

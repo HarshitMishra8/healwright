@@ -101,6 +101,11 @@ only adds `plan` and a fallback for hard heals. Pick one by setting environment 
 If no provider is named, Healwright looks for `ANTHROPIC_API_KEY`, then `GEMINI_API_KEY`.
 `HEALWRIGHT_MODEL` overrides the model for any provider. Never commit keys.
 
+**Use a capable model for healing.** The LLM only gets the hard cases, the ones the heuristic
+refused. On those, a small local model (llama3.2, 3B) picked the right element 197 times and
+the **wrong** one 85 times ([benchmark](benchmarks/RESULTS_LLM.md)). If a wrong click is
+worse for you than a failed step, use `--no-llm` or a larger model.
+
 ## Visual HTML report
 Add `--html report.html` to any run to get a single, self-contained page. Open it in any
 browser, no internet needed. It shows every step, the old and new selector for each heal,
@@ -146,7 +151,9 @@ Then it checks what the free heuristic picks (no LLM). Out of **912 broken selec
 When it does pick, it's right **99.7% of the time** (2 wrong out of 626 picks). On a second
 set of redesigns it was never tuned on (seeds 101-120): 1 wrong out of 606 picks. On a big
 redesign it refuses often, by design: a refused step can go to the LLM, but a wrong click
-can't be undone. Method, limits and every wrong pick:
+can't be undone. With a small local LLM (llama3.2) as the fallback, 821 of 912 heal
+correctly, but 87 go to the wrong element: [RESULTS_LLM.md](benchmarks/RESULTS_LLM.md).
+Method, limits and every wrong pick:
 [benchmarks/](benchmarks/README.md), [RESULTS.md](benchmarks/RESULTS.md).
 
 ## Project layout

@@ -75,6 +75,11 @@ python benchmarks/run_benchmark.py --seeds 5 --llm          # about 70 calls, ~5
 - Errors (rate limit, network) are counted as errors, not as refusals. 3 errors in a row stop
   the run with the error message (wrong key, no quota).
 
+**Measured so far** (2026-12-03, [RESULTS_LLM.md](RESULTS_LLM.md)): Ollama with llama3.2 (3B),
+local, 20 seeds, all 286 refused cases: 197 correct, **85 wrong**, 2 refused, 2 errors. Together
+with the heuristic: 821 of 912 healed correctly (68% → 90%), but wrong picks go from 2 to 87.
+A small model adds coverage and a lot of risk; Gemini or a larger model still to be measured.
+
 ## Limits (read before quoting the numbers)
 - The redesigns are generated, not real ones, and the pages are small (4-16 steps, up to
   ~40 elements). Real redesigns also move elements across pages, which this doesn't do.

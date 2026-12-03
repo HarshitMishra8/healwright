@@ -459,3 +459,21 @@ Template for new entries:
   environment would clash, since both provide the `healwright` import. PyPI may still refuse
   `healwright-cli` as too similar; that only shows at the first upload. The local folder
   stays `~/Desktop/healwright_` (renaming it would break `.venv`, and it isn't visible anywhere).
+
+## D-034: Publish the small-model LLM result as it is; advise a capable model
+- Date: 2026-12-03 | Status: Accepted
+- Context: The first real `--llm` benchmark run (D-032) used Ollama + llama3.2 (3B), because
+  it is free, local and needs no key. On the 286 cases the heuristic refused it chose 197
+  correctly and 85 wrong (2 refused, 2 errors). Heuristic + LLM: 821/912 correct, 87 wrong;
+  heuristic alone: 624/912 correct, 2 wrong.
+- Decision: Publish `RESULTS_LLM.md` and say it plainly in the README: a small model raises
+  healing from 68% to 90% but multiplies wrong picks (2 → 87). Advise a capable model, or
+  `--no-llm` when a wrong click costs more than a failed step. No engine change in this
+  session.
+- Alternatives (not done; each needs measuring and Harshit's OK):
+  (1) Accept an LLM pick only if the heuristic also ranks it high (e.g. top 3).
+  (2) Raise `LLMHealer.min_confidence` from 0.6 (small models tend to claim high confidence).
+  (3) Ask the model twice and accept only if both answers agree.
+- Consequences: The honest headline stays "heuristic: 99.7% precision". The LLM number is
+  model-specific and is labelled with the model. Gemini (free tier) still to be measured with
+  Harshit's key.
