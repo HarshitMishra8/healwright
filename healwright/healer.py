@@ -31,6 +31,7 @@ MIN_MARGIN = 0.15
 INTENT_WEIGHT = 3              # how much the intent words count (fingerprint parts: 1-4 each)
 HIDDEN_WORD_FACTOR = 0.5       # intent word found only in a hidden id, while the visible text disagrees (D-028)
 VISIBLE_KEYS = ("text", "aria_label", "placeholder", "label")
+CONTEXT_FACTOR = 0.5           # intent word found only in the text around the element (D-029)
 
 
 @dataclass
@@ -90,6 +91,11 @@ def _visible_words(c: dict) -> set[str]:
     return words
 
 
+def _context_words(c: dict) -> set[str]:
+    """Words in the text around the element (a product card, a table row), if used."""
+    return _words(c.get("context", "")) if CONTEXT_FACTOR else set()
+
+
 def intent_weights(step: Step, cands: list[dict]) -> dict[str, float]:
     """How much each intent word counts: rare words count more (D-025).
 
@@ -99,7 +105,7 @@ def intent_weights(step: Step, cands: list[dict]) -> dict[str, float]:
     highest weight, so missing it costs the most. This is the IDF idea from search.
     """
     n = len(cands)
-    all_words = [_cand_words(c) for c in cands]
+    all_words = [_cand_words(c) | _context_words(c) for c in cands]
     weights = {}
     for w in _words(step.intent):
         df = sum(1 for ws in all_words if w in ws)
@@ -148,8 +154,11 @@ def score(c: dict, step: Step, weights: dict[str, float] | None = None) -> tuple
         # in part ("Add to cart" for "Add ... Backpack to cart"), hidden matches count fully.
         seen = _visible_words(c)
         disagrees = any(c.get(k) for k in VISIBLE_KEYS) and not (intent & seen)
+        own = _cand_words(c)
         got = sum(wt.get(w, 1.0) * (HIDDEN_WORD_FACTOR if disagrees and w not in seen else 1.0)
-                  for w in intent & _cand_words(c))
+                  for w in intent & own)
+        # Words only in the surrounding card count less: they describe a neighbour too (D-029).
+        got += CONTEXT_FACTOR * sum(wt.get(w, 1.0) for w in (intent & _context_words(c)) - own)
         s += INTENT_WEIGHT * got / total
 
     if step.action == "expect_text" and step.value:

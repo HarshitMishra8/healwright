@@ -57,6 +57,19 @@ function __hw_path(el) {
   }
   return parts.join(' > ');
 }
+// Text around the element, from the smallest box (card, table row) that holds no other
+// candidate: "Sauce Labs Backpack $29.99" around an "Add to cart" button (D-029).
+// Stops at the first box with another candidate in it, so a form's inputs don't share labels.
+function __hw_context(el, css) {
+  let text = '';
+  for (let a = el.parentElement, i = 0; a && a !== document.body && i < 5; a = a.parentElement, i++) {
+    const other = Array.from(a.querySelectorAll(css)).some(x => x !== el && !el.contains(x) && !x.contains(el));
+    if (other) break;
+    text = a.innerText || '';
+  }
+  const own = el.innerText || '';
+  return __hw_clean(own ? text.split(own).join(' ') : text);
+}
 function __hw_visible(el) {
   const r = el.getBoundingClientRect();
   const st = getComputedStyle(el);
@@ -91,7 +104,7 @@ def candidates(page: Page, action: str, must_contain: str | None = None) -> list
     """List visible elements that could be the target of ``action``.
 
     Each candidate is a fingerprint plus a ``path`` (a CSS path that is always
-    unique) we can fall back to. For ``expect_text`` only the deepest elements
+    unique) we can fall back to, and its ``context``: the text around it (D-029). For ``expect_text`` only the deepest elements
     whose text contains ``must_contain`` are returned.
     """
     css = CANDIDATE_SELECTORS[action]
@@ -103,7 +116,7 @@ def candidates(page: Page, action: str, must_contain: str | None = None) -> list
         const has = e => (e.innerText || '').toLowerCase().includes(needle);
         els = els.filter(e => has(e) && !Array.from(e.children).some(has));
       }}
-      return els.slice(0, max).map(e => Object.assign(__hw_fp(e), {{ path: __hw_path(e) }}));
+      return els.slice(0, max).map(e => Object.assign(__hw_fp(e), {{ path: __hw_path(e), context: __hw_context(e, css) }}));
     }}"""
     return page.evaluate(script, [css, must_contain, MAX_CANDIDATES])
 

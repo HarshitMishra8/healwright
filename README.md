@@ -111,7 +111,9 @@ open report.html        # macOS; on Windows: start report.html
 3. **Score:** compare every visible candidate with the fingerprint and the intent words.
    Rare intent words count more ("Backpack" tells six "Add to cart" buttons apart; "add"
    doesn't). A word found only in a hidden id counts half when the element's visible text
-   says something else ("Go back" is not "the Login button", whatever its id).
+   says something else ("Go back" is not "the Login button", whatever its id). Text around
+   the element counts too, at half weight: the product name on the card of an "Add to cart"
+   button.
    Accept only a confident winner with a clear lead.
 4. **Fallback:** if unsure, ask the LLM to choose a candidate by number.
 5. **Rewrite:** build the most stable unique selector (test id > `id` > `name` > ... > CSS path).
@@ -126,10 +128,10 @@ Then it checks what the free heuristic picks (no LLM). Out of **912 broken selec
 |---|---|---|---|---|
 | small | 32 | 30 (94%) | 0 | 2 |
 | medium | 380 | 315 (83%) | 0 | 65 |
-| big | 500 | 279 (56%) | 3 (0.6%) | 218 |
+| big | 500 | 279 (56%) | 2 (0.4%) | 219 |
 
-When it does pick, it's right **99.5% of the time** (3 wrong out of 627 picks). On a second
-set of redesigns it was never tuned on (seeds 101-120): 2 wrong out of 607 picks. On a big
+When it does pick, it's right **99.7% of the time** (2 wrong out of 626 picks). On a second
+set of redesigns it was never tuned on (seeds 101-120): 1 wrong out of 606 picks. On a big
 redesign it refuses often, by design: a refused step can go to the LLM, but a wrong click
 can't be undone. Method, limits and every wrong pick:
 [benchmarks/](benchmarks/README.md), [RESULTS.md](benchmarks/RESULTS.md).

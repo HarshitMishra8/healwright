@@ -368,3 +368,23 @@ Template for new entries:
 - Consequences: Seeds 1-20 (the ones looked at): wrong 12 → 3, correct 612 → 624.
   Seeds 101-120 (never looked at): wrong 6 → 2, correct 607 → 605. So the real gain is fewer
   wrong picks; the number of correct heals stays about the same. Thresholds unchanged (D-027).
+
+## D-029: Candidates carry the text around them; it counts half for intent words
+- Date: 2026-12-03 | Status: Accepted
+- Context: After D-028, 2 of the 3 wrong benchmark picks were "Add Sauce Labs Backpack to cart"
+  when the real button had lost every id and just said "Add to basket". Nothing on the button
+  says "backpack"; a person reads the product name on the same card.
+- Decision: Each candidate gets a `context`: the text of the largest ancestor (up to 5 levels)
+  that contains no other candidate for the same action, minus the element's own text. So a
+  product card gives "Sauce Labs Backpack $29.99", but a form with many inputs gives nothing
+  (fields never share each other's labels). Intent words found only there count
+  `CONTEXT_FACTOR = 0.5`; they also count in the rare-word weights (D-025). The LLM sees the
+  context too, because it gets every candidate field.
+- Alternatives: (1) Full weight (1.0): one fewer wrong pick on seeds 1-20, same on 101-120;
+  rejected because text around an element can describe a neighbour. (2) Put the context in the
+  saved fingerprint too: changes every spec file; not needed for these cases. (3) Use the
+  closest heading or label instead: misses table rows and cards without headings.
+- Consequences: Benchmark seeds 1-20: wrong 3 → 2; seeds 101-120: wrong 2 → 1; correct heals
+  unchanged (624 / 605). In the look-alike case the right button now ranks first but usually
+  not by the 0.15 margin, so the heuristic still refuses and leaves it to the LLM (D-004,
+  D-008). Live saucedemo.com: first run and 15/15 heals unchanged. No slowdown measured.

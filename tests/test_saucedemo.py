@@ -194,3 +194,23 @@ def test_break_selectors_then_heal(learned_checkout):
     report = run_fast(path)
     assert report.passed
     assert all(s.status == "healed" and s.method == "heuristic" for s in report.steps[1:])
+
+
+def test_candidates_carry_card_text_but_form_fields_dont_share_labels(tmp_path):
+    from playwright.sync_api import sync_playwright
+    signup = (ROOT / "benchmarks" / "pages" / "signup.html").as_uri()
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.goto(SHOP)
+        page.fill('[data-test="username"]', "standard_user")
+        page.fill('[data-test="password"]', "secret_sauce")
+        page.click('[data-test="login-button"]')
+        page.wait_for_selector('[data-test="add-to-cart-sauce-labs-backpack"]')
+        by_id = {c["testid"]: c for c in dom.candidates(page, "click")}
+        assert "Sauce Labs Backpack" in by_id["add-to-cart-sauce-labs-backpack"]["context"]
+        assert "Onesie" not in by_id["add-to-cart-sauce-labs-backpack"]["context"]
+        page.goto(signup)
+        fields = {c["id"]: c for c in dom.candidates(page, "fill")}
+        assert "Confirm" not in fields["password"]["context"]  # one form, many fields: no shared text
+        browser.close()

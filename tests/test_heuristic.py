@@ -79,3 +79,25 @@ def test_hidden_match_is_halved_not_dropped():
     cands = [cand(tag="span", text="1", testid="shopping-cart-badge")]
     assert healer.score(cands[0], step)[0] > 3  # 3 for the expected text, plus the half match
     assert HeuristicHealer().heal(step, cands)
+
+
+# ---- D-029: text around the element (a product card) ----
+
+def test_card_text_tells_lookalike_buttons_apart():
+    # After a redesign every button says "Add to basket" and has a random id; only the
+    # product name next to it says which is which.
+    step = Step(action="click", intent="Add Sauce Labs Backpack to cart",
+                fingerprint={"tag": "button", "text": "Add to cart"})
+    cands = [cand(text="Add to basket", id=f"c-{i}", context=f"Sauce Labs {name} $9.99")
+             for i, name in enumerate(["Onesie", "Backpack", "Bike Light"])]
+    ranked = healer.rank(step, cands)
+    assert "Backpack" in ranked[0][1]["context"]          # the right one comes first...
+    res = HeuristicHealer().heal(step, cands)
+    assert res is None or "Backpack" in res.candidate["context"]  # ...and is never passed over
+
+
+def test_card_text_counts_less_than_the_elements_own_text():
+    step = Step(action="click", intent="the Delete button")
+    own = cand(text="Delete")
+    near = cand(text="Edit", context="Delete this file?")
+    assert healer.score(own, step)[0] > healer.score(near, step)[0]

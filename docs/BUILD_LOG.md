@@ -476,3 +476,46 @@ Precision **99.5%** (was 98.1%). Tests: **52 passed**.
 1. (Ask first) Nearby text for look-alike buttons in lists (the Backpack case).
 2. (Ask first) `--llm` benchmark run with Gemini's free tier.
 3. Remaining roadmap: `--probe-ms`, `select`/`hover`, repo rename, PyPI name check.
+
+## Session 9: 2026-12-03, text around the element (D-029)
+
+**Goal:** Session 8's left-over Backpack case: look-alike "Add to basket" buttons whose only
+difference is the product name next to them.
+
+### What changed
+| File | Change |
+|---|---|
+| `healwright/dom.py` | `__hw_context`: text of the largest ancestor box with no other candidate in it; every candidate gets `context` |
+| `healwright/healer.py` | `CONTEXT_FACTOR = 0.5`, `_context_words`; context counts in intent score and rare-word weights |
+| `tests/test_heuristic.py` | 2 tests: card text puts the right button first (fails without context, checked); own text beats nearby text |
+| `tests/test_saucedemo.py` | 1 test in a real browser: product card text is picked up; signup form fields don't get each other's labels |
+| `README.md`, `benchmarks/RESULTS.md` | New numbers |
+
+### Measured (benchmark, both seed sets, first runs as a gate)
+| CONTEXT_FACTOR | Seeds 1-20 correct / wrong | Seeds 101-120 correct / wrong |
+|---|---|---|
+| 0 (= Session 8) | 624 / 3 | 605 / 2 |
+| **0.5 (chosen)** | **624 / 2** | **605 / 1** |
+| 1.0 | 624 / 1 | 605 / 1 |
+
+### What it taught us
+- It works as a **safety** feature, not a healing one: no new correct heals. Looking inside the
+  Backpack case, the right button rose from 3rd to near the top, but the Onesie button's ids
+  (`addToCartSauceLabsOnesie`) still share 4 words with the old id, and the fingerprint
+  (about 16 points) outweighs the intent (3 points). With six identical-looking buttons,
+  refusing and asking the LLM is right; the LLM now sees the product name too.
+- A unit test first expected a confident heal and failed: margin 0.05 < 0.15. Rewrote it
+  to test what is true: the right button ranks first and is never passed over.
+- Live saucedemo.com: first run 2.42s, 15/15 found; after `break_selectors.py`, 15/15 healed,
+  PASSED in 24.9s. Same as before.
+- Benchmark time unchanged (21s). Tests: **55 passed**.
+
+### Remaining wrong picks (2 of 912)
+- "Continue" decoy whose id still says `main-continue-secondary`, real button says "Next".
+- Backpack with seed 18006: Onesie's readable ids (`add_to_cart_sauce_labs_onesie_field`) win.
+  Idea for later: an id word that contradicts the intent ("onesie" when the intent says
+  "backpack") could count against a candidate. Not done: measure first, and ask.
+
+### Next steps
+1. (Ask first) `--llm` benchmark run with Gemini's free tier, to publish "heuristic + LLM".
+2. Remaining roadmap: `--probe-ms`, `select`/`hover`, repo rename, PyPI name check.
