@@ -657,3 +657,10 @@ guards listed there, not implemented (ask first).
 - **Demo video:** recording and voice are Harshit's; the script (`docs/DEMO_SCRIPT.md`) is ready.
 
 Tests: 67 passed (no code changed this session).
+
+### Later the same day: repo renamed
+- There was no old `Healwright` repo. Harshit first created an empty `healwright` repo, then
+  deleted it and renamed `healwright_` → `healwright` (so old links redirect and the CI history
+  stays). `HarshitMishra8/healwright_` now answers "Moved Permanently".
+- Pushed; CI **green** on the renamed repo (Python 3.10 and 3.13). README badge: passing.
+- Still to do on GitHub: the About description and topics are empty on the renamed repo.
