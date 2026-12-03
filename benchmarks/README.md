@@ -7,6 +7,7 @@ how often does it pick a **wrong** one, and how often does it refuse? Latest num
 ```bash
 python benchmarks/run_benchmark.py              # 20 seeds x 3 levels, about 30s, rewrites RESULTS.md
 python benchmarks/run_benchmark.py --seeds 3 --no-write
+python benchmarks/run_benchmark.py --first-seed 101 --no-write   # fresh redesigns, to check a change
 python benchmarks/run_benchmark.py --llm        # also asks your LLM on refused cases (costs API calls)
 ```
 No internet needed. The same command always gives the same numbers (everything is seeded).
@@ -66,5 +67,6 @@ copy keeps a test id close to the old one while the real element may have lost i
 - The pages and the reword list were written by the same person who wrote the healer.
 - Only the heuristic is measured by default. `--llm` adds the LLM on refused cases, but costs
   API calls and depends on the model.
-- Run it before and after any change to `healer.py` and compare. Don't tune the thresholds
-  until the numbers look good on this benchmark alone. That would be fitting to the test.
+- Run it before and after any change to `healer.py` and compare. Then check the change on
+  seeds it was never tuned on (`--first-seed 101`). A change that only helps seeds 1-20 is
+  fitted to the test, not better (D-027, D-028).

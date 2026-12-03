@@ -110,25 +110,29 @@ open report.html        # macOS; on Windows: start report.html
    (React, Vue) have drawn the next screen before it looks.
 3. **Score:** compare every visible candidate with the fingerprint and the intent words.
    Rare intent words count more ("Backpack" tells six "Add to cart" buttons apart; "add"
-   doesn't). Accept only a confident winner with a clear lead.
+   doesn't). A word found only in a hidden id counts half when the element's visible text
+   says something else ("Go back" is not "the Login button", whatever its id).
+   Accept only a confident winner with a clear lead.
 4. **Fallback:** if unsure, ask the LLM to choose a candidate by number.
 5. **Rewrite:** build the most stable unique selector (test id > `id` > `name` > ... > CSS path).
    Test ids can be `data-testid`, `data-test`, `data-cy` or `data-qa`.
 
 ## How accurate is it?
 A seeded benchmark takes 4 test flows (31 steps, 3 pages) and redesigns the page at every
-step 60 times at random: renamed ids and test ids, new wording, wrappers, look-alike decoys. Then it checks what the free heuristic picks
-(no LLM). Out of **912 broken selectors**:
+step 60 times at random: renamed ids and test ids, new wording, wrappers, look-alike decoys.
+Then it checks what the free heuristic picks (no LLM). Out of **912 broken selectors**:
 
 | Redesign | Needed healing | Healed correctly | Wrong element | Refused (fails or asks the LLM) |
 |---|---|---|---|---|
 | small | 32 | 30 (94%) | 0 | 2 |
-| medium | 380 | 309 (81%) | 1 (0.3%) | 70 |
-| big | 500 | 273 (55%) | 11 (2.2%) | 216 |
+| medium | 380 | 315 (83%) | 0 | 65 |
+| big | 500 | 279 (56%) | 3 (0.6%) | 218 |
 
-When it does pick, it's right **98% of the time**. On a big redesign it refuses often, by
-design: a refused step can go to the LLM, but a wrong click can't be undone. Method, limits
-and every wrong pick: [benchmarks/](benchmarks/README.md), [RESULTS.md](benchmarks/RESULTS.md).
+When it does pick, it's right **99.5% of the time** (3 wrong out of 627 picks). On a second
+set of redesigns it was never tuned on (seeds 101-120): 2 wrong out of 607 picks. On a big
+redesign it refuses often, by design: a refused step can go to the LLM, but a wrong click
+can't be undone. Method, limits and every wrong pick:
+[benchmarks/](benchmarks/README.md), [RESULTS.md](benchmarks/RESULTS.md).
 
 ## Project layout
 ```

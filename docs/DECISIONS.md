@@ -348,3 +348,23 @@ Template for new entries:
   to this very benchmark, and 11 of the 12 wrong picks are one kind of decoy that we invented).
 - Consequences: README reports 98.1% precision, 1.3% wrong. A future change should first add
   more varied pages or seeds, so that a new threshold isn't fitted to these 12 cases.
+
+## D-028: An intent word found only in a hidden id counts half when the visible text disagrees
+- Date: 2026-12-03 | Status: Accepted (refines D-003, D-025)
+- Context: 11 of the benchmark's 12 wrong picks (D-026) were the same pattern: for "the Login
+  button" the heuristic picked an element that shows "Go back" but has the test id
+  `login-button-alt`. The intent word "login" matched the hidden test id, which gave the decoy
+  the full intent score, while the real button was reworded "Sign in".
+- Decision: If an element shows text (text, aria-label, placeholder or label) and none of its
+  visible words (including its type, e.g. "checkbox") match the intent, intent words matched
+  only through its id, test id or name count half (`HIDDEN_WORD_FACTOR = 0.5`). If the visible
+  text matches even one intent word, hidden matches count fully.
+- Alternatives (all measured on the benchmark):
+  (A) halve hidden matches always: broke the saucedemo first run, because "Backpack" is only
+  in the test id of a button that says "Add to cart". (E) count them zero when the text
+  disagrees: broke "the cart badge" (shows only "1"). (S) a synonym list (Login = Sign in):
+  rejected, it would mirror the benchmark's own reword list and inflate the numbers.
+  Factor 0.4 / 0.5 / 0.6 give nearly the same results, so 0.5 isn't a fitted value.
+- Consequences: Seeds 1-20 (the ones looked at): wrong 12 → 3, correct 612 → 624.
+  Seeds 101-120 (never looked at): wrong 6 → 2, correct 607 → 605. So the real gain is fewer
+  wrong picks; the number of correct heals stays about the same. Thresholds unchanged (D-027).

@@ -428,3 +428,51 @@ Precision (right when it picks): **98.1%**.
    button") before trusting a near-match test id. Then re-run the benchmark and compare.
 2. (Ask first) `--llm` run of the benchmark with Gemini's free tier, to publish "heuristic + LLM".
 3. Remaining roadmap: `--probe-ms` flag, `select`/`hover`, repo rename, PyPI name check.
+
+## Session 8: 2026-12-03, fewer wrong picks (D-028)
+
+**Goal:** fix the benchmark's main wrong-pick pattern (Session 7, next step 1), without
+fitting the healer to the benchmark.
+
+### What changed
+| File | Change |
+|---|---|
+| `healwright/healer.py` | `_visible_words`, `HIDDEN_WORD_FACTOR`, `VISIBLE_KEYS`; intent score halves hidden-only matches when the visible text disagrees (D-028) |
+| `benchmarks/run_benchmark.py` | `--first-seed`, to test a change on redesigns it was never tuned on |
+| `tests/test_heuristic.py` | 3 tests: the decoy case from the benchmark (fails on the old code, checked), "Backpack" still found through the test id, cart badge still matched |
+| `README.md`, `benchmarks/README.md`, `benchmarks/RESULTS.md` | New numbers, how to check on fresh seeds |
+
+### How the fix was chosen
+Looked inside one wrong case first (`login-button-alt` / "Go back" scored 0.43, the real "Sign in"
+0.25: the word "login" matched only the decoy's hidden test id). Then measured variants on the
+benchmark, each with a first run of every scenario as a gate:
+
+| Variant | Result |
+|---|---|
+| Halve hidden matches always | Broke saucedemo first run ("Backpack" is only in the test id) |
+| Zero when visible text disagrees | Broke "the cart badge" first run (shows only "1") |
+| **Half when visible text disagrees** | **Seeds 1-20: wrong 12 → 3, correct 612 → 624** |
+| Same with 0.4 / 0.6 | 3 wrong, 623 / 622 correct (not sensitive) |
+
+**Fresh seeds 101-120 (never looked at):** old 607 correct / 6 wrong, new 605 / **2**.
+The honest summary: wrong picks drop by about two thirds, correct heals stay about the same.
+
+### Results (RESULTS.md, seeds 1-20)
+| Level | Needed healing | Correct | Wrong | Refused |
+|---|---|---|---|---|
+| small | 32 | 30 | 0 | 2 |
+| medium | 380 | 315 | 0 | 65 |
+| big | 500 | 279 | 3 | 218 |
+| all | 912 | 624 (68.4%) | 3 (0.3%) | 285 |
+Precision **99.5%** (was 98.1%). Tests: **52 passed**.
+
+### Left over
+- 2 of the 3 remaining wrong picks: "Add ... Backpack to cart" when the real button lost every
+  id and only says "Add to basket". Nothing on the button itself says "backpack"; a person
+  would read the product name next to it. Idea: score nearby text (row/card) too.
+- 1: "Continue" decoy whose id still contains "continue" while the real one says "Next".
+
+### Next steps
+1. (Ask first) Nearby text for look-alike buttons in lists (the Backpack case).
+2. (Ask first) `--llm` benchmark run with Gemini's free tier.
+3. Remaining roadmap: `--probe-ms`, `select`/`hover`, repo rename, PyPI name check.

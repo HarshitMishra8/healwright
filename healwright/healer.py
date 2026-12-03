@@ -29,6 +29,8 @@ MIN_CONFIDENCE = 0.35          # with a saved fingerprint (healing)
 MIN_CONFIDENCE_NO_FP = 0.67    # first run, intent words only: be strict (D-008)
 MIN_MARGIN = 0.15
 INTENT_WEIGHT = 3              # how much the intent words count (fingerprint parts: 1-4 each)
+HIDDEN_WORD_FACTOR = 0.5       # intent word found only in a hidden id, while the visible text disagrees (D-028)
+VISIBLE_KEYS = ("text", "aria_label", "placeholder", "label")
 
 
 @dataclass
@@ -76,6 +78,14 @@ def _cand_words(c: dict) -> set[str]:
     """Words a candidate says about itself (text, label, ids ...)."""
     words: set[str] = set()
     for key in ("text", "aria_label", "placeholder", "label", "name", "id", "testid", "type"):
+        words |= _words(c.get(key, ""))
+    return words
+
+
+def _visible_words(c: dict) -> set[str]:
+    """Words a person can see on the element (its type counts: a checkbox looks like one)."""
+    words = _words(c.get("type", ""))
+    for key in VISIBLE_KEYS:
         words |= _words(c.get(key, ""))
     return words
 
@@ -132,7 +142,15 @@ def score(c: dict, step: Step, weights: dict[str, float] | None = None) -> tuple
         top += INTENT_WEIGHT
         wt = weights or {}
         total = sum(wt.get(w, 1.0) for w in intent)
-        s += INTENT_WEIGHT * sum(wt.get(w, 1.0) for w in intent & _cand_words(c)) / total
+        # The intent describes what a person sees (D-003). If the element shows text and
+        # none of it matches the intent ("Go back" for "the Login button"), a match found
+        # only in a hidden id ("login-button-alt") counts half (D-028). If the text agrees
+        # in part ("Add to cart" for "Add ... Backpack to cart"), hidden matches count fully.
+        seen = _visible_words(c)
+        disagrees = any(c.get(k) for k in VISIBLE_KEYS) and not (intent & seen)
+        got = sum(wt.get(w, 1.0) * (HIDDEN_WORD_FACTOR if disagrees and w not in seen else 1.0)
+                  for w in intent & _cand_words(c))
+        s += INTENT_WEIGHT * got / total
 
     if step.action == "expect_text" and step.value:
         top += 3

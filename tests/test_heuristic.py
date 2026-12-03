@@ -1,5 +1,6 @@
 """Unit tests for the scoring logic: no browser needed."""
 
+from healwright import healer
 from healwright.healer import HeuristicHealer
 from healwright.spec import Step
 
@@ -44,3 +45,37 @@ def test_click_never_targets_text_input():
     step = Step(action="click", intent="the search")
     cands = [cand(tag="input", type="text", placeholder="search")]
     assert HeuristicHealer().heal(step, cands) is None
+
+
+# ---- D-028: hidden id matches count less when the visible text disagrees ----
+
+LOGIN_FP = {"tag": "input", "id": "login-button", "name": "login-button", "type": "submit",
+            "text": "Login", "testid": "login-button", "testid_attr": "data-test"}
+
+
+def test_lookalike_id_with_unrelated_text_is_not_picked():
+    # Benchmark case (big redesign, seed 2004): a copy of the button kept a test id close to
+    # the old one, but shows "Go back". The real one was reworded "Sign in" and lost its ids.
+    step = Step(action="click", intent="the Login button", fingerprint=LOGIN_FP)
+    decoy = cand(tag="input", type="submit", text="Go back", testid="login-button-alt", id="c-jj2j")
+    real = cand(tag="input", type="submit", text="Sign in", id="el-rxbd")
+    other = cand(tag="input", type="submit", text="More options", id="x-4yxe")
+    res = HeuristicHealer().heal(step, [decoy, real, other])
+    assert res is None or res.candidate is not decoy   # refusing is fine, the decoy is not
+
+
+def test_hidden_match_counts_fully_when_visible_text_agrees():
+    # "Add to cart" shares words with the intent, so "backpack" in the test id is trusted.
+    step = Step(action="click", intent="Add Sauce Labs Backpack to cart")
+    cands = [cand(text="Add to cart", testid="add-to-cart-sauce-labs-backpack"),
+             cand(text="Add to cart", testid="add-to-cart-sauce-labs-onesie")]
+    res = HeuristicHealer().heal(step, cands)
+    assert res and res.candidate["testid"].endswith("backpack")
+
+
+def test_hidden_match_is_halved_not_dropped():
+    # A cart badge shows only "1": its test id is still a fair (half) match on a first run.
+    step = Step(action="expect_text", intent="the cart badge", value="1")
+    cands = [cand(tag="span", text="1", testid="shopping-cart-badge")]
+    assert healer.score(cands[0], step)[0] > 3  # 3 for the expected text, plus the half match
+    assert HeuristicHealer().heal(step, cands)

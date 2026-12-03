@@ -285,7 +285,7 @@ def _describe(c: dict) -> str:
 
 
 def run(seeds: int, levels: list[str], scenarios=SCENARIOS, llm_provider=None,
-        progress: bool = True) -> list[Case]:
+        progress: bool = True, first_seed: int = 1) -> list[Case]:
     llm = LLMHealer(llm_provider) if llm_provider else None
     cases: list[Case] = []
     learned = [(name, learn(name, path, url)) for name, path, url in scenarios]
@@ -296,7 +296,7 @@ def run(seeds: int, levels: list[str], scenarios=SCENARIOS, llm_provider=None,
             targets = collect_targets(page, name, spec)
             keep = [t.step.value for t in targets if t.step.action == "expect_text" and t.step.value]
             for level in levels:
-                for seed in range(1, seeds + 1):
+                for seed in range(first_seed, first_seed + seeds):
                     for t in targets:
                         cases.append(run_case(page, t, level, seed * 1000 + t.step_no, keep, llm))
             page.close()
@@ -327,11 +327,12 @@ def _pct(x) -> str:
     return "-" if x is None else f"{100 * x:.1f}%"
 
 
-def markdown(cases: list[Case], seeds: int, levels: list[str], secs: float) -> str:
+def markdown(cases: list[Case], seeds: int, levels: list[str], secs: float, first_seed: int = 1) -> str:
+    cmd = f"--seeds {seeds}" + (f" --first-seed {first_seed}" if first_seed != 1 else "")
     lines = [
         "# Healing benchmark results",
         "",
-        f"Made by `python benchmarks/run_benchmark.py --seeds {seeds}` on {time.strftime('%Y-%m-%d')} "
+        f"Made by `python benchmarks/run_benchmark.py {cmd}` on {time.strftime('%Y-%m-%d')} "
         f"(Python {platform.python_version()}, {secs:.0f}s). Heuristic only: no LLM, no internet.",
         "How the pages are changed and what the columns mean: see [README.md](README.md).",
         "",
@@ -391,6 +392,8 @@ def markdown(cases: list[Case], seeds: int, levels: list[str], secs: float) -> s
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--seeds", type=int, default=20, help="random redesigns per level and step (default 20)")
+    ap.add_argument("--first-seed", type=int, default=1,
+                    help="start from another seed, to check a change on redesigns it wasn't tuned on")
     ap.add_argument("--levels", default="small,medium,big")
     ap.add_argument("--out", default=str(ROOT / "benchmarks" / "RESULTS.md"))
     ap.add_argument("--json", help="also write every case as JSON here")
@@ -409,8 +412,8 @@ def main(argv=None) -> int:
             ap.error("--llm: no LLM is configured (see README, 'LLM providers')")
 
     t0 = time.time()
-    cases = run(a.seeds, levels, llm_provider=provider)
-    md = markdown(cases, a.seeds, levels, time.time() - t0)
+    cases = run(a.seeds, levels, llm_provider=provider, first_seed=a.first_seed)
+    md = markdown(cases, a.seeds, levels, time.time() - t0, a.first_seed)
     print(md)
     if not a.no_write:
         Path(a.out).write_text(md)
