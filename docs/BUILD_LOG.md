@@ -276,3 +276,93 @@ Things fixed after the move:
 - Lesson: when a new zip arrives, unzip it **into the existing project folder**
   (`unzip -o file.zip -d .`). Don't make a new folder, or hidden files like `.github/` and
   `.gitignore` get lost.
+
+---
+
+## Session 6: 2026-12-03, real website (saucedemo.com), rebuilt from scratch
+
+**Goal:** Run Healwright on a real public site, fix whatever breaks in the engine (not in
+the specs), and lock each fix in with an offline test.
+
+### Why "rebuilt"
+A Session 6 (saucedemo support) was planned or done in an earlier chat, but its files never
+reached this folder or GitHub. At the start of this session: 2 commits, working tree clean,
+**33 tests** (not 41), no `examples/saucedemo/`, no `tests/fixtures/shop/`, and DECISIONS
+ended at D-021. `~/Downloads/healwright-fix.zip` held only Session 5 files. So Session 6 was
+rebuilt, this time with internet, against the live site. Decision numbers continue from
+D-021, so D-022 to D-025 below are new and don't match anything from the lost session.
+- Lesson: after every session, check the files are really in the project folder
+  (`git status` shows them) before closing the chat.
+
+### What we built
+| File | Change |
+|---|---|
+| `healwright/dom.py` | Reads `data-testid`, `data-test`, `data-cy`, `data-qa` as test ids (D-022). Fingerprint has a timeout |
+| `healwright/runner.py` | Fingerprint before click/fill; settle after clicks; re-look for late elements on first runs (D-023). New `Runner.inspect()` |
+| `healwright/healer.py` | `rank()` and `threshold_for()` split out; first-run `expect_text` uses the normal bar (D-024); rare intent words weigh more, ids compared word by word (D-025) |
+| `healwright/cli.py` | New `healwright inspect SPEC --step N [--top K]` |
+| `examples/saucedemo/` | **New.** `checkout.yaml` (16 steps), `locked_out.yaml`, `break_selectors.py`, `README.md` |
+| `tests/fixtures/shop/shop.html` | **New.** Offline saucedemo look-alike: same `data-test` names and texts, screens drawn 100ms after a click (like React). `?v=2` = redesign |
+| `tests/test_saucedemo.py` | **New.** 11 tests |
+| `README.md` | `inspect`, "On a real website" section, test-id list, roadmap ticks |
+
+### How: live-first debugging
+1. Read the live markup with a small Playwright script (login, inventory, cart, checkout,
+   locked-out error) and wrote `checkout.yaml` with intents only.
+2. Ran the **unchanged** engine on the live site, and fixed one failure at a time:
+
+| # | Symptom on saucedemo.com | Root cause | Fix |
+|---|---|---|---|
+| 1 | Step 4 (Login) failed: `Locator.evaluate: Timeout 30000ms` | Fingerprint read after the click; the button was gone | Fingerprint before acting (D-023) |
+| 2 | "the page title" (`Products`) not found | Engine ignored `data-test` | Test-id attributes (D-022) |
+| 3 | "the Checkout button" not found right after clicking the cart | React draws the next screen after the click; we looked too early | Settle after clicks + re-look (D-023) |
+| 4 | "the confirmation message" scored 0.5 < 0.67 | First-run bar meant for clicks | D-024 |
+
+3. Built `shop.html` to copy each of these behaviours, so the bugs are tested offline. Checked
+   that the race test **fails** when the settle fix is switched off: it clicked
+   "Continue Shopping" instead of "Continue".
+4. Ran the same specs on the look-alike's redesign (`?v=2`). Step 6 (six look-alike "Add to
+   basket" buttons, all ids renamed) failed: `healwright inspect` showed 0.50 vs 0.43. Tried
+   intent weight 3/4/5/6 with a scratch benchmark over 3 redesigns (no help, 6 broke a first
+   run), then added rare-word weighting and word-based id comparison (D-025). The heuristic
+   still (correctly) declines that step: margin 0.08 < 0.15. An LLM resolves it.
+5. A wrong turn: the first-run re-look waited the full 3s timeout, which made every LLM heal
+   3s slower (suite 30s → 54s). Changed it to probe_ms on first runs only.
+
+### Results (live, www.saucedemo.com, 2026-12-03, heuristic only, `--no-llm`)
+| Run | Result |
+|---|---|
+| `checkout.yaml` first run `--update --html` | **PASSED in 3.89s.** 15/15 elements found, all `[data-test=...]`. Confidence 1.0 for 13; "order total" 0.69, "confirmation message" 0.50 |
+| Same spec, second run | PASSED in 2.24s, nothing healed |
+| After `break_selectors.py` (15 selectors made stale) `--html` | **PASSED in 26.0s. 15/15 healed by the free heuristic**, 13 at 1.0, "order total" 0.87, "confirmation message" 0.80 |
+| `locked_out.yaml` first run / second run | PASSED in 1.7s / 1.17s; error found as `[data-test="error"]` (0.69) |
+
+The 26s is mostly D-009: each broken selector gets 1.5s before healing (15 × 1.5s).
+HTML report checked in Chromium at desktop and phone width: summary 16 / 1 / 0 / 15 / 0,
+outlined cutouts for every step, no layout problems.
+
+**Offline redesign (`shop.html?v=2`, test-ids → `data-qa` with new names, new ids and
+classes, "Add to cart" → "Add to basket", "Finish" → "Place order"):** the heuristic healed
+**13 of 15** element steps for free (confidence 0.47-0.59). It refused to guess on the other 2
+(six look-alike buttons; "Finish" → "Place order" has no shared words), and a stand-in LLM
+picked those. Exactly 2 LLM calls.
+
+**Tests: 44 passed** (33 old + 11 new) in ~80s. All code parses as Python 3.10 (no 3.10
+interpreter on this Mac; CI checks it for real).
+
+### Bugs / oddities
+- One scratch run took 109s instead of ~8s and couldn't be reproduced afterwards (every
+  phase timed at normal speed on re-runs). Probably the Mac was busy. Watch for it.
+- Live site markup differs from older tutorials: it now has `aria-label`s on inputs and
+  `role="button"` on product links. The cart link has no `href` and an aria-label that
+  changes ("Cart, 1 items"); the test id is picked first, so that's fine.
+
+### Next steps
+1. Commit and push this session (commands in chat); check CI is green on 3.10 and 3.13.
+2. Demo video plan → `docs/DEMO_SCRIPT.md`.
+3. Resume bullets + GitHub "About" text from these numbers.
+4. Roadmap (ask first): `select`/`hover` actions; `--probe-ms` flag (healing 15 steps spends
+   ~22s just probing); accuracy benchmark (the scratch harness from step 4 is a start);
+   rename repo; PyPI name check.
+5. Idea: when two candidates tie on intent words ("Continue" vs "Continue Shopping"),
+   prefer the one whose text matches the intent most exactly.

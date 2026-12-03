@@ -10,6 +10,7 @@ Order (DECISIONS D-004):
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -27,6 +28,7 @@ STOPWORDS = {
 MIN_CONFIDENCE = 0.35          # with a saved fingerprint (healing)
 MIN_CONFIDENCE_NO_FP = 0.67    # first run, intent words only: be strict (D-008)
 MIN_MARGIN = 0.15
+INTENT_WEIGHT = 3              # how much the intent words count (fingerprint parts: 1-4 each)
 
 
 @dataclass
@@ -49,6 +51,19 @@ def _words(s: str) -> set[str]:
     return {w for w in re.split(r"[^a-z0-9]+", s.lower()) if w and w not in STOPWORDS}
 
 
+def _id_sim(a: str, b: str) -> float:
+    """Similarity of two identifiers (ids, test ids, names), word by word (D-025).
+
+    "add-to-cart-sauce-labs-backpack" vs "add-sauce-labs-backpack" share 4 of 5 words,
+    vs "add-sauce-labs-bike-light" only 3 of 7. Letter-based similarity rates both about
+    the same, because of the shared start. Single-word ids still use letters.
+    """
+    wa, wb = _words(a), _words(b)
+    if len(wa) > 1 and len(wb) > 1:
+        return len(wa & wb) / len(wa | wb)
+    return _sim(a, b)
+
+
 def _compatible(action: str, c: dict) -> bool:
     if action == "fill":
         return c["tag"] in ("input", "textarea") or c.get("role") == "textbox" or c["tag"] not in ("button", "a")
@@ -57,8 +72,37 @@ def _compatible(action: str, c: dict) -> bool:
     return True
 
 
-def score(c: dict, step: Step) -> tuple[float, float]:
-    """Return (score, max_possible) for candidate ``c`` against ``step``."""
+def _cand_words(c: dict) -> set[str]:
+    """Words a candidate says about itself (text, label, ids ...)."""
+    words: set[str] = set()
+    for key in ("text", "aria_label", "placeholder", "label", "name", "id", "testid", "type"):
+        words |= _words(c.get(key, ""))
+    return words
+
+
+def intent_weights(step: Step, cands: list[dict]) -> dict[str, float]:
+    """How much each intent word counts: rare words count more (D-025).
+
+    In "Add Sauce Labs Backpack to cart", the words add/sauce/labs are on every
+    product's button, so they can't tell the buttons apart; "backpack" can. A word no
+    candidate has (like "delete" when the page only has "Create account") gets the
+    highest weight, so missing it costs the most. This is the IDF idea from search.
+    """
+    n = len(cands)
+    all_words = [_cand_words(c) for c in cands]
+    weights = {}
+    for w in _words(step.intent):
+        df = sum(1 for ws in all_words if w in ws)
+        weights[w] = math.log((n + 1) / (df + 1)) + 1
+    return weights
+
+
+def score(c: dict, step: Step, weights: dict[str, float] | None = None) -> tuple[float, float]:
+    """Return (score, max_possible) for candidate ``c`` against ``step``.
+
+    ``weights`` gives each intent word a weight (see ``intent_weights``); without it
+    every intent word counts the same.
+    """
     fp = step.fingerprint or {}
     s = 0.0
     top = 0.0
@@ -69,7 +113,7 @@ def score(c: dict, step: Step) -> tuple[float, float]:
         for key, w in (("testid", 4), ("id", 3), ("name", 2), ("href", 2)):
             if fp.get(key):
                 top += w
-                s += w if fp[key] == c.get(key) else w * 0.5 * _sim(fp[key], c.get(key, ""))
+                s += w if fp[key] == c.get(key) else w * 0.5 * _id_sim(fp[key], c.get(key, ""))
         for key, w in (("text", 3), ("aria_label", 2), ("placeholder", 2), ("label", 2)):
             if fp.get(key):
                 top += w
@@ -85,11 +129,10 @@ def score(c: dict, step: Step) -> tuple[float, float]:
     # Intent words ("the login button") vs what the candidate says about itself.
     intent = _words(step.intent)
     if intent:
-        top += 3
-        cand_words = set()
-        for key in ("text", "aria_label", "placeholder", "label", "name", "id", "testid", "type"):
-            cand_words |= _words(c.get(key, ""))
-        s += 3 * len(intent & cand_words) / len(intent)
+        top += INTENT_WEIGHT
+        wt = weights or {}
+        total = sum(wt.get(w, 1.0) for w in intent)
+        s += INTENT_WEIGHT * sum(wt.get(w, 1.0) for w in intent & _cand_words(c)) / total
 
     if step.action == "expect_text" and step.value:
         top += 3
@@ -98,23 +141,37 @@ def score(c: dict, step: Step) -> tuple[float, float]:
     return s, max(top, 1.0)
 
 
+def rank(step: Step, cands: list[dict]) -> list[tuple[float, dict]]:
+    """Compatible candidates with their confidence (0..1), best first."""
+    cands = [c for c in cands if _compatible(step.action, c)]
+    weights = intent_weights(step, cands)
+    ranked = []
+    for c in cands:
+        s, top = score(c, step, weights)
+        ranked.append((s / top, c))
+    ranked.sort(key=lambda x: x[0], reverse=True)
+    return ranked
+
+
+def threshold_for(step: Step) -> float:
+    """Minimum confidence the heuristic needs for this step."""
+    # expect_text candidates already contain the expected text, so the text itself
+    # identifies the element; the strict intent-only rule (D-008) is for actions (D-024).
+    strict = not step.fingerprint and step.action != "expect_text"
+    return MIN_CONFIDENCE_NO_FP if strict else MIN_CONFIDENCE
+
+
 class HeuristicHealer:
     method = "heuristic"
 
     def heal(self, step: Step, cands: list[dict]) -> HealResult | None:
-        ranked = []
-        for c in cands:
-            if not _compatible(step.action, c):
-                continue
-            s, top = score(c, step)
-            ranked.append((s / top, c))
+        ranked = rank(step, cands)
         if not ranked:
             return None
-        ranked.sort(key=lambda x: x[0], reverse=True)
         best_conf, best = ranked[0]
         runner_up = ranked[1][0] if len(ranked) > 1 else 0.0
         margin = best_conf - runner_up
-        threshold = MIN_CONFIDENCE if step.fingerprint else MIN_CONFIDENCE_NO_FP
+        threshold = threshold_for(step)
         if best_conf >= threshold and margin >= MIN_MARGIN:
             return HealResult(best, round(best_conf, 2), self.method,
                               f"best match {best_conf:.2f}, next {runner_up:.2f}")

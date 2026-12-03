@@ -13,13 +13,22 @@ from playwright.sync_api import Page
 
 # JavaScript helpers injected into the page. Kept as one string so the same
 # fingerprint logic is used for "the element we just used" and "candidates".
+TESTID_ATTRS = ("data-testid", "data-test", "data-cy", "data-qa")
+
 _JS_HELPERS = r"""
+const __HW_TESTID_ATTRS = ['data-testid', 'data-test', 'data-cy', 'data-qa'];
 const __hw_clean = s => (s || '').replace(/\s+/g, ' ').trim().slice(0, 120);
 function __hw_fp(el) {
   const tag = el.tagName.toLowerCase();
   const isBtnInput = tag === 'input' && ['submit', 'button', 'reset'].includes((el.type || '').toLowerCase());
   const text = tag === 'input' ? (isBtnInput ? el.value : '') : el.innerText;
   const labels = el.labels ? Array.from(el.labels).map(l => __hw_clean(l.innerText)).join(' ') : '';
+  // Test ids: data-testid (React Testing Library), data-test, data-cy (Cypress), data-qa (D-022).
+  let testid = '', testid_attr = '';
+  for (const a of __HW_TESTID_ATTRS) {
+    const v = el.getAttribute(a);
+    if (v) { testid = v; testid_attr = a; break; }
+  }
   return {
     tag,
     id: el.id || '',
@@ -29,7 +38,8 @@ function __hw_fp(el) {
     aria_label: el.getAttribute('aria-label') || '',
     placeholder: el.getAttribute('placeholder') || '',
     role: el.getAttribute('role') || '',
-    testid: el.getAttribute('data-testid') || '',
+    testid,
+    testid_attr: testid_attr === 'data-testid' ? '' : testid_attr,  // '' means data-testid
     classes: __hw_clean(el.getAttribute('class')),
     href: el.getAttribute('href') || '',
     label: labels,
@@ -71,9 +81,10 @@ CANDIDATE_SELECTORS = {
 MAX_CANDIDATES = 300
 
 
-def fingerprint(page: Page, selector: str) -> dict:
+def fingerprint(page: Page, selector: str, timeout_ms: float | None = None) -> dict:
     """Fingerprint the single element matched by ``selector``."""
-    return page.locator(selector).evaluate(f"(el) => {{ {_JS_HELPERS} return __hw_fp(el); }}")
+    return page.locator(selector).evaluate(f"(el) => {{ {_JS_HELPERS} return __hw_fp(el); }}",
+                                           timeout=timeout_ms)
 
 
 def candidates(page: Page, action: str, must_contain: str | None = None) -> list[dict]:
@@ -110,7 +121,9 @@ def selector_options(c: dict, action: str | None = None) -> list[str]:
     tag = c["tag"]
     opts = []
     if c.get("testid"):
-        opts.append(f"[data-testid={_q(c['testid'])}]")
+        attr = c.get("testid_attr") or "data-testid"
+        if attr in TESTID_ATTRS:  # never build a selector from an unexpected attribute name
+            opts.append(f"[{attr}={_q(c['testid'])}]")
     if c.get("id") and not any(ch.isdigit() for ch in c["id"][-4:]):  # skip auto-generated-looking ids
         opts.append(f"{tag}[id={_q(c['id'])}]")
     if c.get("name"):

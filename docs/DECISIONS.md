@@ -253,3 +253,70 @@ Template for new entries:
   get committed. Fixed in the same session (see BUILD_LOG Session 5). Still to decide: what
   to do with the old repo (make it private, archive or delete), and whether to rename
   `healwright_` to something without the underscore.
+
+## D-022: Treat `data-test`, `data-cy` and `data-qa` as test ids, like `data-testid`
+- Date: 2026-12-03 | Status: Accepted (extends D-005)
+- Context: On the live saucedemo.com every element has `data-test="..."`, but Healwright only
+  read `data-testid`. So the best, most stable selector on the page was ignored, and the page
+  title ("Products", `data-test="title"`) couldn't be matched to the intent "the page title".
+- Decision: The fingerprint reads the first of `data-testid`, `data-test`, `data-cy`
+  (Cypress) or `data-qa` that is set, saved as `testid`, with `testid_attr` naming the
+  attribute (left out for `data-testid`, so old specs still load). Selectors use that
+  attribute, e.g. `[data-test="login-button"]`, still first in the D-005 order. Only these
+  four attribute names are ever put into a selector.
+- Alternatives: Let users configure the attribute name (more setup for no gain; these four
+  cover the common conventions). Prefer `id` over `data-test` (ids change more often).
+- Consequences: On saucedemo every step gets a `[data-test=...]` selector. Specs learned
+  before this change keep working; they gain `testid_attr` on their next `--update`.
+
+## D-023: Fingerprint before a click; wait for single-page apps to settle
+- Date: 2026-12-03 | Status: Accepted
+- Context: Two bugs found on the live site. (1) The fingerprint was read AFTER the action.
+  The Login click opens a new screen, so the button was gone, and the run hung for 30s and
+  failed. (2) saucedemo is a React app: the next screen is drawn a moment after a click. On
+  a first run Healwright looked for "the Checkout button" while the old screen was still
+  showing, and failed. Worse, a step like "the Continue button" could pick "Continue
+  Shopping" on the old screen (a test proved this happens without the fix).
+- Decision: (1) For click/fill, take the fingerprint before acting; for expect_* checks,
+  after they pass (late text has arrived). Fingerprinting has a timeout. (2) After every
+  click, wait for the page to "settle": the load event, then until the DOM has been quiet
+  for 150ms (at most 2s). (3) On a first run (no saved selector), if nothing matches, look
+  again every 250ms for up to probe_ms (1.5s); the LLM is asked only on the last look. With a
+  saved selector there's no extra wait: the page already had probe_ms while we tried it.
+- Alternatives: Fixed sleep after clicks (slow and still wrong sometimes). Playwright's
+  `networkidle` (only covers navigations, and discouraged by Playwright). Waiting the full
+  3s timeout before healing (made LLM heals 3s slower; tests went from 30s to 54s).
+- Consequences: About 0.15-0.3s extra per click. A screen that starts redrawing more than
+  150ms after a click, with no DOM change in between, could still be read too early.
+  Steps that genuinely can't be found on a first run now fail after ~1.5s instead of at once.
+
+## D-024: `expect_text` on a first run uses the normal confidence bar
+- Date: 2026-12-03 | Status: Accepted (narrows D-008)
+- Context: "the confirmation message" with value "Thank you for your order!" failed on the
+  first run. Only one element on the page has that text (`<h2 data-test="complete-header">`),
+  but no intent word matches it, so it scored 0.5, under D-008's first-run bar of 0.67.
+- Decision: The strict first-run bar (0.67) applies to actions (click, fill), where a wrong
+  match does damage. For `expect_text` the candidates already all contain the expected text,
+  so the text identifies the element; the normal bar (0.35) and the 0.15 margin apply.
+- Alternatives: Make users write intents that match ids ("the complete header"), which goes
+  against plain English (D-003).
+- Consequences: If the text appears in two places and the intent can't tell them apart, the
+  step still fails (tested). The "Delete account" protection for clicks is unchanged.
+
+## D-025: Rare intent words count more; compare ids word by word
+- Date: 2026-12-03 | Status: Accepted
+- Context: The saucedemo look-alike's redesign renames six "Add to cart" buttons. Only one
+  intent word, "Backpack", tells them apart, but every intent word counted the same, and the
+  old test id was compared letter by letter, so `add-sauce-labs-bike-light` looked almost
+  as close to `add-to-cart-sauce-labs-backpack` as `add-sauce-labs-backpack` did.
+- Decision: Weight each intent word by how few candidates contain it (IDF:
+  ln((n+1)/(df+1)) + 1). A word no candidate has gets the highest weight, so missing it
+  costs the most. Multi-word ids, test ids, names and hrefs are compared by shared words;
+  single-word ones still by letters.
+- Alternatives tried (and measured on 3 redesigns): raising the intent weight from 3 to 4, 5
+  or 6 (didn't fix the case, and at 6 broke a first run). Leaving out fingerprint fields that
+  no candidate has (rejected: it raises confidence on unrelated pages, against D-008).
+- Consequences: Bigger, safer margins between look-alike elements, and the "Delete account"
+  case scores even lower. In that hard redesign the heuristic still declines the six-button
+  step (margin 0.08 < 0.15), and the LLM picks it. That's D-004 working as designed: 13 of 15
+  steps healed for free, 2 by the LLM.

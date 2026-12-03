@@ -1,0 +1,19 @@
+name: saucedemo - buy a backpack
+base_url: https://www.saucedemo.com/
+steps:
+- {action: goto, intent: open the login page, value: /}
+- {action: fill, intent: the username field, value: standard_user}
+- {action: fill, intent: the password field, value: secret_sauce}
+- {action: click, intent: the Login button}
+- {action: expect_text, intent: the page title, value: Products}
+- {action: click, intent: Add Sauce Labs Backpack to cart}
+- {action: expect_text, intent: the cart badge, value: "1"}
+- {action: click, intent: the shopping cart}
+- {action: click, intent: the Checkout button}
+- {action: fill, intent: the first name field, value: Asha}
+- {action: fill, intent: the last name field, value: Rao}
+- {action: fill, intent: the zip code field, value: "751024"}
+- {action: click, intent: the Continue button}
+- {action: expect_text, intent: the order total, value: "Total: $32.39"}
+- {action: click, intent: the Finish button}
+- {action: expect_text, intent: the confirmation message, value: Thank you for your order!}

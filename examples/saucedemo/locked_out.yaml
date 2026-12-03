@@ -1,0 +1,8 @@
+name: saucedemo - locked out user sees an error
+base_url: https://www.saucedemo.com/
+steps:
+- {action: goto, intent: open the login page, value: /}
+- {action: fill, intent: the username field, value: locked_out_user}
+- {action: fill, intent: the password field, value: secret_sauce}
+- {action: click, intent: the Login button}
+- {action: expect_text, intent: the error message, value: "Sorry, this user has been locked out."}

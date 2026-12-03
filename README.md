@@ -66,6 +66,14 @@ healwright plan "Log in as asha with password s3cret and check the welcome messa
 | `healwright run SPEC [--base-url URL] [--update] [--no-llm] [--headed] [--report out.json] [--html report.html]` | Run, heal, report |
 | `healwright plan "DESCRIPTION" --url URL -o SPEC` | Plain English to test spec |
 | `healwright export SPEC -o test_x.py` | Spec to plain Playwright test |
+| `healwright inspect SPEC --step N` | Debug one step: the candidates it sees, their scores, and its decision |
+
+## On a real website
+`examples/saucedemo/` runs Healwright live against [saucedemo.com](https://www.saucedemo.com),
+a public demo shop: a 16-step checkout and a locked-out-user test, written only as intents.
+On the first run every element was found by the free heuristic (3.9s). After all 15 saved
+selectors were made stale, all 15 healed without an LLM (26s). See
+[examples/saucedemo/README.md](examples/saucedemo/README.md).
 
 ## Choosing an LLM (optional, and free options exist)
 Healwright works with **no LLM at all**, because heuristic healing is free and offline. An LLM
@@ -95,26 +103,32 @@ open report.html        # macOS; on Windows: start report.html
 ![Example Healwright report](docs/report-example.png)
 
 ## How it works
-1. **Fingerprint:** after each successful step, store the element's tag, id, name, text,
-   label, placeholder and classes.
+1. **Fingerprint:** on each successful step, store the element's tag, id, name, text,
+   label, placeholder, test id and classes.
 2. **Detect:** on the next run, if the saved selector doesn't appear within 1.5s, start healing.
+   After every click it first waits for the page to stop changing, so single-page apps
+   (React, Vue) have drawn the next screen before it looks.
 3. **Score:** compare every visible candidate with the fingerprint and the intent words.
-   Accept only a confident winner with a clear lead.
+   Rare intent words count more ("Backpack" tells six "Add to cart" buttons apart; "add"
+   doesn't). Accept only a confident winner with a clear lead.
 4. **Fallback:** if unsure, ask the LLM to choose a candidate by number.
-5. **Rewrite:** build the most stable unique selector (`data-testid` > `id` > `name` > ... > CSS path).
+5. **Rewrite:** build the most stable unique selector (test id > `id` > `name` > ... > CSS path).
+   Test ids can be `data-testid`, `data-test`, `data-cy` or `data-qa`.
 
 ## Project layout
 ```
-healwright/   spec.py  dom.py  healer.py  llm.py  runner.py  planner.py  cli.py
-examples/     demo_site/v1, demo_site/v2, login_test.yaml
+healwright/   spec.py  dom.py  healer.py  llm.py  runner.py  planner.py  report.py  cli.py
+examples/     demo_site/v1, demo_site/v2, login_test.yaml, saucedemo/ (live site)
 tests/        unit + real-browser end-to-end + LLM (fake provider)
+              fixtures/shop/shop.html: offline saucedemo look-alike (+ ?v=2 redesign)
 docs/         DECISIONS.md (why), BUILD_LOG.md (what & how, per session)
 ```
 
 ## Roadmap
-- [ ] GitHub Actions CI
-- [ ] Live-test the LLM planner and healer
-- [ ] HTML heal report (before/after)
+- [x] GitHub Actions CI
+- [x] Live-test the LLM planner and healer
+- [x] HTML heal report (before/after)
+- [x] Run on a real site (saucedemo.com)
 - [ ] `select`, `hover`, iframes, shadow DOM
 - [ ] Benchmark on real sites; publish heal accuracy
 - [ ] TypeScript export

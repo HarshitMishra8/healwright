@@ -1,4 +1,4 @@
-"""Command line: healwright run | plan | export."""
+"""Command line: healwright run | plan | export | inspect."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import click
 from .llm import LLMError, default_provider
 from .planner import export_pytest, plan
 from .report import write_html
-from .runner import run_file
+from .runner import Runner, run_file
 from .spec import TestSpec
 
 ICONS = {"ok": "PASS ", "resolved": "FOUND", "healed": "HEAL ", "failed": "FAIL "}
@@ -95,6 +95,47 @@ def export(spec_path, out, base_url) -> None:
     """Export a spec (with selectors) to a plain pytest-playwright file."""
     Path(out).write_text(export_pytest(TestSpec.load(spec_path), base_url), encoding="utf-8")
     click.echo(f"Wrote {out}")
+
+
+@main.command()
+@click.argument("spec_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--step", "step_no", required=True, type=int, help="Step number to inspect (as shown by run).")
+@click.option("--base-url", help="Prefix for relative goto URLs (overrides the spec).")
+@click.option("--top", default=8, show_default=True, help="How many candidates to list.")
+@click.option("--headed", is_flag=True, help="Show the browser window.")
+def inspect(spec_path, step_no, base_url, top, headed) -> None:
+    """Show what Healwright sees for one step: candidates, scores and its decision.
+
+    Runs the steps before STEP (nothing is saved, no LLM is called), then lists the
+    best-scoring elements for STEP. Use it when a step fails to find its element.
+    """
+    spec = TestSpec.load(spec_path)
+    try:
+        info = Runner(headed=headed).inspect(spec, step_no, base_url=base_url, top=top)
+    except ValueError as e:
+        raise click.ClickException(str(e)) from e
+    click.echo(f"Step {step_no}: {info['action']} {info['intent']!r}"
+               + (f"  value={info['value']!r}" if info.get("value") else ""))
+    for res in info["before"]:
+        click.echo(f"  before: [{ICONS[res.status]}] {res.index + 1}. {res.action} {res.intent}")
+    if info.get("error"):
+        raise click.ClickException(info["error"])
+    click.echo(f"Page: {info['url']}")
+    if info.get("selector"):
+        state = "works" if info["selector_works"] else "BROKEN"
+        click.echo(f"Saved selector: {info['selector']}  -> {state} "
+                   f"(matches {info['selector_matches']} element(s))")
+    else:
+        click.echo("Saved selector: none (first run)")
+    click.echo(f"\n{info['candidates_total']} candidate element(s). Best matches "
+               f"(need >= {info['threshold']:.2f}, and {info['min_margin']:.2f} ahead of the next):")
+    if not info["ranked"]:
+        click.echo("  (none)")
+    for n, r in enumerate(info["ranked"], 1):
+        extra = ", ".join(f"{k}={r[k]!r}" for k in ("text", "testid", "aria_label", "placeholder") if r.get(k))
+        click.echo(f"  {n}. {r['confidence']:.2f}  {r['selector']}" + (f"   ({extra})" if extra else ""))
+    pick = info["heuristic_pick"]
+    click.echo(f"\nHeuristic decision: {'picks ' + pick if pick else 'no confident match (would ask the LLM, or fail)'}")
 
 
 if __name__ == "__main__":

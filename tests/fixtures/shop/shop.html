@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<!--
+  Offline look-alike of www.saucedemo.com, for Healwright's tests (BUILD_LOG Session 6).
+  It copies what matters to the engine, taken from the live site on 2026-12-03:
+    - every element has data-test="..." (same names as the live site), plus ids, names,
+      placeholders and aria-labels like the live markup;
+    - it is a single-page app: after a click the NEW screen is drawn a moment later
+      (DRAW_DELAY_MS), while the old screen is still visible, like React;
+    - the cart link is an <a> with no href, role="button" and a changing aria-label;
+    - six "Add to cart" buttons with the same text; only the data-test tells them apart.
+  Open shop.html?v=2 for a "redesign": data-test becomes data-qa with new names, ids and
+  classes change, and some labels change ("Add to cart" -> "Add to basket").
+  Users: standard_user / secret_sauce works, locked_out_user shows the locked-out error.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Swag Labs</title>
+<style>
+  body { font-family: sans-serif; margin: 0; background: #fff; color: #132322; }
+  .bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid #ddd; }
+  .logo { font-size: 24px; font-weight: bold; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 20px; }
+  input[type=text], input[type=password] { display: block; width: 280px; padding: 8px; margin: 8px 0; }
+  button, input[type=submit] { padding: 8px 14px; margin: 4px 4px 4px 0; cursor: pointer; }
+  .item { display: flex; justify-content: space-between; border-bottom: 1px solid #eee; padding: 10px 0; }
+  .badge { background: #e2231a; color: #fff; border-radius: 10px; padding: 0 6px; margin-left: 4px; }
+  .cart { cursor: pointer; }
+  .err { background: #e2231a; color: #fff; padding: 8px; }
+  .v2 .bar { background: #1b2a4a; color: #fff; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const V2 = new URLSearchParams(location.search).get('v') === '2';
+const DRAW_DELAY_MS = 100;  // new screens appear this long after a click (like React)
+
+// v1 uses the live site's data-test names. v2 renames them, as a redesign would.
+const RENAMED = {
+  'username': 'login-user', 'password': 'login-pass', 'login-button': 'sign-in-submit',
+  'error': 'login-error', 'error-button': 'login-error-close', 'title': 'page-heading',
+  'shopping-cart-link': 'header-basket', 'shopping-cart-badge': 'basket-count',
+  'checkout': 'basket-checkout', 'continue-shopping': 'basket-back',
+  'firstName': 'ship-first', 'lastName': 'ship-last', 'postalCode': 'ship-zip',
+  'continue': 'ship-next', 'cancel': 'ship-cancel', 'total-label': 'summary-total',
+  'subtotal-label': 'summary-items', 'tax-label': 'summary-tax', 'finish': 'place-order',
+  'complete-header': 'order-done-title', 'complete-text': 'order-done-text',
+  'back-to-products': 'order-done-home', 'product-sort-container': 'sort-by',
+};
+function t(name) {  // test-id attribute
+  if (!V2) return `data-test="${name}"`;
+  return `data-qa="${RENAMED[name] || name.replace('add-to-cart-', 'add-').replace('remove-', 'drop-')}"`;
+}
+function idn(name) {  // id + name attributes
+  return V2 ? `id="f-${Math.abs(hash(name))}"` : `id="${name}" name="${name}"`;
+}
+function hash(s) { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) | 0; return h; }
+const L = V2  // labels that change in the redesign
+  ? { add: 'Add to basket', remove: 'Remove', checkout: 'Proceed to checkout', finish: 'Place order', back: 'Keep shopping' }
+  : { add: 'Add to cart', remove: 'Remove', checkout: 'Checkout', finish: 'Finish', back: 'Continue Shopping' };
+
+const ITEMS = [
+  { slug: 'sauce-labs-backpack', name: 'Sauce Labs Backpack', price: 29.99 },
+  { slug: 'sauce-labs-bike-light', name: 'Sauce Labs Bike Light', price: 9.99 },
+  { slug: 'sauce-labs-bolt-t-shirt', name: 'Sauce Labs Bolt T-Shirt', price: 15.99 },
+  { slug: 'sauce-labs-fleece-jacket', name: 'Sauce Labs Fleece Jacket', price: 49.99 },
+  { slug: 'sauce-labs-onesie', name: 'Sauce Labs Onesie', price: 7.99 },
+  { slug: 'test.allthethings()-t-shirt-(red)', name: 'Test.allTheThings() T-Shirt (Red)', price: 15.99 },
+];
+const state = { cart: new Set(), error: '' };
+const root = document.getElementById('root');
+if (V2) document.body.classList.add('v2');
+
+function header() {
+  const n = state.cart.size;
+  return `<div class="${V2 ? 'top-nav' : 'primary_header'}"><div class="bar">
+      <button type="button" id="${V2 ? 'nav-toggle' : 'react-burger-menu-btn'}">Open Menu</button>
+      <div class="logo">Swag Labs</div>
+      <a class="${V2 ? 'basket' : 'shopping_cart_link'} cart" ${t('shopping-cart-link')} role="button"
+         aria-label="Cart, ${n} items">&#128722;${n ? `<span class="badge" ${t('shopping-cart-badge')}>${n}</span>` : ''}</a>
+    </div></div>`;
+}
+
+const VIEWS = {
+  login: () => `<div class="wrap"><div class="logo">Swag Labs</div>
+    <form aria-label="Login" onsubmit="return login()">
+      <input class="${V2 ? 'field' : 'form_input'}" placeholder="Username" aria-label="Username" ${t('username')} ${idn('user-name')} type="text">
+      <input class="${V2 ? 'field' : 'form_input'}" placeholder="Password" aria-label="Password" ${t('password')} ${idn('password')} type="password">
+      <div class="error-message-container">${state.error ? `<h3 class="err" ${t('error')} role="alert"><button type="button" ${t('error-button')} aria-label="Dismiss error" onclick="state.error='';draw('login',0)">x</button>${state.error}</h3>` : ''}</div>
+      <input class="${V2 ? 'primary' : 'submit-button btn_action'}" ${t('login-button')} ${idn('login-button')} type="submit" value="Login">
+    </form></div>`,
+  inventory: () => header() + `<div class="wrap">
+      <span class="${V2 ? 'heading' : 'title'}" ${t('title')}>Products</span>
+      <select aria-label="Sort products" ${t('product-sort-container')}><option>Name (A to Z)</option><option>Price (low to high)</option></select>
+      ${ITEMS.map(it => { const inCart = state.cart.has(it.slug); const key = (inCart ? 'remove-' : 'add-to-cart-') + it.slug;
+        return `<div class="item" ${t('inventory-item')}><div><div ${t('inventory-item-name')}>${it.name}</div>
+          <div ${t('inventory-item-price')}>$${it.price}</div></div>
+          <button class="btn" ${t(key)} ${idn(key)} onclick="toggle('${it.slug}')">${inCart ? L.remove : L.add}</button></div>`; }).join('')}
+    </div>`,
+  cart: () => header() + `<div class="wrap"><span ${t('title')}>Your Cart</span>
+      ${ITEMS.filter(it => state.cart.has(it.slug)).map(it => `<div class="item" ${t('inventory-item')}>
+        <div ${t('inventory-item-name')}>${it.name}</div><div ${t('inventory-item-price')}>$${it.price}</div></div>`).join('')}
+      <button class="btn back" ${t('continue-shopping')} ${idn('continue-shopping')} onclick="draw('inventory')">${L.back}</button>
+      <button class="btn checkout_button" ${t('checkout')} ${idn('checkout')} onclick="draw('step1')">${L.checkout}</button>
+    </div>`,
+  step1: () => header() + `<div class="wrap"><span ${t('title')}>Checkout: Your Information</span>
+      <form aria-label="Checkout information" onsubmit="draw('step2'); return false">
+        <input class="form_input" placeholder="First Name" aria-label="First Name" ${t('firstName')} ${idn('first-name')} type="text">
+        <input class="form_input" placeholder="Last Name" aria-label="Last Name" ${t('lastName')} ${idn('last-name')} type="text">
+        <input class="form_input" placeholder="Zip/Postal Code" aria-label="Zip/Postal Code" ${t('postalCode')} ${idn('postal-code')} type="text">
+        <button type="button" class="btn back" ${t('cancel')} ${idn('cancel')} onclick="draw('cart')">Cancel</button>
+        <input class="submit-button btn_action" ${t('continue')} ${idn('continue')} type="submit" value="Continue">
+      </form></div>`,
+  step2: () => {
+    const sub = ITEMS.filter(it => state.cart.has(it.slug)).reduce((a, it) => a + it.price, 0);
+    const tax = Math.round(sub * 8) / 100;
+    return header() + `<div class="wrap"><span ${t('title')}>Checkout: Overview</span>
+      <div ${t('subtotal-label')}>Item total: $${sub.toFixed(2)}</div>
+      <div ${t('tax-label')}>Tax: $${tax.toFixed(2)}</div>
+      <div class="${V2 ? 'sum' : 'summary_total_label'}" ${t('total-label')}>Total: $${(sub + tax).toFixed(2)}</div>
+      <button class="btn back" ${t('cancel')} ${idn('cancel')} onclick="draw('inventory')">Cancel</button>
+      <button class="btn btn_action" ${t('finish')} ${idn('finish')} onclick="state.cart.clear(); draw('done')">${L.finish}</button>
+    </div>`;
+  },
+  done: () => header() + `<div class="wrap" role="main">
+      <h2 class="${V2 ? 'done-title' : 'complete-header'}" ${t('complete-header')}>Thank you for your order!</h2>
+      <div ${t('complete-text')}>Your order has been dispatched, and will arrive just as fast as the pony can get there!</div>
+      <button class="btn" ${t('back-to-products')} ${idn('back-to-products')} onclick="draw('inventory')">Back Home</button>
+    </div>`,
+};
+
+// Like a React route change: the old screen stays until the new one is drawn.
+function draw(view, delay = DRAW_DELAY_MS) {
+  setTimeout(() => { root.innerHTML = VIEWS[view](); bindCart(); }, delay);
+}
+function bindCart() {
+  const c = root.querySelector('.cart');
+  if (c) c.onclick = () => draw('cart');
+}
+function toggle(slug) {
+  state.cart.has(slug) ? state.cart.delete(slug) : state.cart.add(slug);
+  draw('inventory', 0);
+}
+function login() {
+  const u = root.querySelector('input[type=text]').value, p = root.querySelector('input[type=password]').value;
+  if (u === 'locked_out_user') state.error = 'Epic sadface: Sorry, this user has been locked out.';
+  else if (u === 'standard_user' && p === 'secret_sauce') { state.error = ''; draw('inventory'); return false; }
+  else state.error = 'Epic sadface: Username and password do not match any user in this service';
+  draw('login');
+  return false;
+}
+draw('login', 0);
+</script>
+</body>
+</html>
