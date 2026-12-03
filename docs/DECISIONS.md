@@ -320,3 +320,31 @@ Template for new entries:
   case scores even lower. In that hard redesign the heuristic still declines the six-button
   step (margin 0.08 < 0.15), and the LLM picks it. That's D-004 working as designed: 13 of 15
   steps healed for free, 2 by the LLM.
+
+## D-026: Measure healing with seeded, generated redesigns; count wrong picks separately
+- Date: 2026-12-03 | Status: Accepted
+- Context: The roadmap promised a published heal accuracy. Real before/after redesigns of
+  public sites are hard to get and can't be re-run, and saucedemo.com can't be redesigned.
+- Decision: `benchmarks/run_benchmark.py` learns each scenario's spec, saves the page before
+  each element step with the real element marked, then applies seeded random changes at three
+  levels (small / medium / big: ids, test ids, names, classes, wording, wrappers, order,
+  look-alike decoys) and asks the heuristic. Each case is "selector still fine", "correct",
+  "wrong" or "refused". Wrong is reported on its own, because a wrong click is worse than a
+  refusal (D-008). The truth is a JS property, never an attribute, so the healer can't see it.
+- Alternatives: (1) One overall "accuracy %" (hides wrong picks inside refusals). (2) Hand-made
+  redesigns only (too few cases; the existing v2 pages stay as tests). (3) Run the full runner
+  per case (about 100x slower; the healer gets the same candidates either way).
+- Consequences: 1,860 cases in about 25s, same numbers every run, a test guards the truth
+  bookkeeping. Limits are written in `benchmarks/README.md`: generated changes, small pages,
+  pages and wordings written by the healer's author.
+
+## D-027: Don't tune thresholds in the session that built the benchmark
+- Date: 2026-12-03 | Status: Accepted
+- Context: The first full run shows all 12 wrong picks at confidence 0.36-0.45. Raising
+  `MIN_CONFIDENCE` from 0.35 to 0.46 would remove all 12, and lose 54 correct heals (612 → 558).
+- Decision: Keep 0.35 for now. Publish the numbers as they are, and make any threshold
+  change a separate, asked-for step, with the benchmark run before and after.
+- Alternatives: Change it now (the numbers would look better, but the threshold would be fitted
+  to this very benchmark, and 11 of the 12 wrong picks are one kind of decoy that we invented).
+- Consequences: README reports 98.1% precision, 1.3% wrong. A future change should first add
+  more varied pages or seeds, so that a new threshold isn't fitted to these 12 cases.

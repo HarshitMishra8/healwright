@@ -115,12 +115,28 @@ open report.html        # macOS; on Windows: start report.html
 5. **Rewrite:** build the most stable unique selector (test id > `id` > `name` > ... > CSS path).
    Test ids can be `data-testid`, `data-test`, `data-cy` or `data-qa`.
 
+## How accurate is it?
+A seeded benchmark takes 4 test flows (31 steps, 3 pages) and redesigns the page at every
+step 60 times at random: renamed ids and test ids, new wording, wrappers, look-alike decoys. Then it checks what the free heuristic picks
+(no LLM). Out of **912 broken selectors**:
+
+| Redesign | Needed healing | Healed correctly | Wrong element | Refused (fails or asks the LLM) |
+|---|---|---|---|---|
+| small | 32 | 30 (94%) | 0 | 2 |
+| medium | 380 | 309 (81%) | 1 (0.3%) | 70 |
+| big | 500 | 273 (55%) | 11 (2.2%) | 216 |
+
+When it does pick, it's right **98% of the time**. On a big redesign it refuses often, by
+design: a refused step can go to the LLM, but a wrong click can't be undone. Method, limits
+and every wrong pick: [benchmarks/](benchmarks/README.md), [RESULTS.md](benchmarks/RESULTS.md).
+
 ## Project layout
 ```
 healwright/   spec.py  dom.py  healer.py  llm.py  runner.py  planner.py  report.py  cli.py
 examples/     demo_site/v1, demo_site/v2, login_test.yaml, saucedemo/ (live site)
 tests/        unit + real-browser end-to-end + LLM (fake provider)
               fixtures/shop/shop.html: offline saucedemo look-alike (+ ?v=2 redesign)
+benchmarks/   run_benchmark.py (healing accuracy), RESULTS.md, signup test page
 docs/         DECISIONS.md (why), BUILD_LOG.md (what & how, per session)
 ```
 
@@ -130,13 +146,15 @@ docs/         DECISIONS.md (why), BUILD_LOG.md (what & how, per session)
 - [x] HTML heal report (before/after)
 - [x] Run on a real site (saucedemo.com)
 - [ ] `select`, `hover`, iframes, shadow DOM
-- [ ] Benchmark on real sites; publish heal accuracy
+- [x] Healing accuracy benchmark (generated redesigns)
+- [ ] Benchmark on real before/after redesigns of public sites
 - [ ] TypeScript export
 - [ ] Hosted dashboard (paid tier)
 
 ## Development
 ```bash
 pytest -q
+python benchmarks/run_benchmark.py   # before and after any change to healer.py
 ```
 Read `docs/BUILD_LOG.md` before starting a session, and add to it when you finish.
 Log every real choice in `docs/DECISIONS.md`.

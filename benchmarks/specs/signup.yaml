@@ -1,0 +1,13 @@
+name: sign up for an account
+# "the password field" also matches "Confirm password", so a person gave that step a
+# selector by hand (the heuristic refuses to choose on a first run, D-008).
+steps:
+- {action: goto, intent: open the sign-up page, value: signup.html}
+- {action: fill, intent: the first name field, value: Ravi}
+- {action: fill, intent: the last name field, value: Kumar}
+- {action: fill, intent: the email field, value: ravi@example.com}
+- {action: fill, intent: the password field, value: hunter2hunter2, selector: 'input[id="password"]'}
+- {action: fill, intent: the confirm password field, value: hunter2hunter2}
+- {action: click, intent: the terms checkbox}
+- {action: click, intent: the Create account button}
+- {action: expect_text, intent: the success message, value: Account created for Ravi}

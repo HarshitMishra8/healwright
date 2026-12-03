@@ -378,3 +378,53 @@ interpreter on this Mac; CI checks it for real).
   - The full test suite still passes with `pytest-playwright` installed (checked).
   - Demo numbers: v1 first run 0.9-4.1s (4 found); v2 heal 7.2s, 4/4 healed by the heuristic
     (confidence 0.58, 0.72, 0.58, 0.55).
+
+## Session 7: 2026-12-03, healing accuracy benchmark
+
+**Goal:** a real, repeatable "how accurate is the healing" number for the README and resume
+(roadmap item; Harshit chose it from the list).
+
+### What was built
+| File | What |
+|---|---|
+| `benchmarks/run_benchmark.py` | The benchmark: learn → snapshot → seeded redesign → ask the heuristic → tally (D-026) |
+| `benchmarks/README.md` | Method, levels, columns, limits |
+| `benchmarks/RESULTS.md` | Generated results (`--seeds 20`) |
+| `benchmarks/pages/signup.html`, `benchmarks/specs/signup.yaml` | A third page: look-alike password fields, checkbox with a clickable label, `data-cy` ids |
+| `tests/test_benchmark.py` | 5 tests: truth bookkeeping (unchanged page + broken selector → 100% correct), determinism, LLM only on refusals, table maths |
+
+No engine code changed (D-027).
+
+### Results (heuristic only, 20 seeds x 3 levels x 31 steps = 1,860 cases, ~25s)
+| Level | Needed healing | Correct | Wrong | Refused |
+|---|---|---|---|---|
+| small | 32 | 30 (93.8%) | 0 | 2 |
+| medium | 380 | 309 (81.3%) | 1 (0.3%) | 70 |
+| big | 500 | 273 (54.6%) | 11 (2.2%) | 216 |
+| all | 912 | 612 (67.1%) | 12 (1.3%) | 288 |
+Precision (right when it picks): **98.1%**.
+
+### What it taught us
+- **11 of 12 wrong picks are the same pattern:** a decoy copy of the real button keeps a test id
+  close to the old one (`login-button-alt`), while the real button lost its test id and was
+  reworded ("Login" → "Sign in"). Test-id similarity (weight 4) outweighs the intent words.
+  The 12th: "Add ... Backpack" picked the Onesie button when ids were all random.
+- All wrong picks have confidence 0.36-0.45. A bar of 0.46 would remove them but cost 54 correct
+  heals; not changed, see D-027.
+- Hardest steps on a big redesign: buttons whose only label changes to a synonym
+  ("Create account" → "Sign up", "Finish" → "Place order"). The heuristic has no synonyms,
+  so it refuses. That's exactly where the LLM fallback helps (D-004).
+- Checked by eye: a big-level redesign of the signup page in Chromium looks like a plausible
+  new design (new labels, decoy "Back" buttons, moved nav links).
+
+### Bugs / oddities
+- Two Playwright sessions can't be open in one thread: learning (Runner.run) now happens
+  before the benchmark opens its own browser.
+- A module loaded with `importlib` must be put in `sys.modules` before `@dataclass` works on
+  Python 3.14 (test file).
+
+### Next steps
+1. (Ask first) Penalise a candidate whose text contradicts the intent ("Go back" for "the Login
+   button") before trusting a near-match test id. Then re-run the benchmark and compare.
+2. (Ask first) `--llm` run of the benchmark with Gemini's free tier, to publish "heuristic + LLM".
+3. Remaining roadmap: `--probe-ms` flag, `select`/`hover`, repo rename, PyPI name check.
