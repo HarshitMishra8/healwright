@@ -37,6 +37,7 @@ open /tmp/sd-heal.html
 ```
 Expected: 15 `[HEAL ]` lines, all by the free heuristic, and `PASSED`. Each healed step
 waits about 1.5s first (the old selector gets a chance, D-009), so this run takes ~25s.
+Add `--probe-ms 0` to heal at once: the same run takes about 2s (D-030).
 Plain Playwright would have stopped at step 2 with a timeout.
 
 ## 4. A test that checks an error

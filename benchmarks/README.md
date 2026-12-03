@@ -61,6 +61,20 @@ copy keeps a test id close to the old one while the real element may have lost i
 - **Refused**: no candidate was confident and clearly ahead.
 - **Precision**: when it picks, how often it is right: correct / (correct + wrong).
 
+## With an LLM
+The heuristic refuses about 30% of broken selectors. To measure how many of those the LLM
+fallback gets right, give it a key (never written to any file) and run with `--llm`:
+```bash
+read -s "GEMINI_API_KEY?Key: " && export GEMINI_API_KEY
+python benchmarks/run_benchmark.py --seeds 5 --llm          # about 70 calls, ~5 minutes
+```
+- It writes `RESULTS_LLM.md` (not `RESULTS.md`), with the LLM's correct / **wrong** /
+  refused / error counts, and heuristic + LLM together.
+- `--llm-delay 4` (default) waits 4s between calls: Gemini's free tier allows about 15 a
+  minute. `--llm-max 100` (default) caps the number of calls.
+- Errors (rate limit, network) are counted as errors, not as refusals. 3 errors in a row stop
+  the run with the error message (wrong key, no quota).
+
 ## Limits (read before quoting the numbers)
 - The redesigns are generated, not real ones, and the pages are small (4-16 steps, up to
   ~40 elements). Real redesigns also move elements across pages, which this doesn't do.

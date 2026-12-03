@@ -1,0 +1,10 @@
+name: change settings and sign out
+steps:
+- {action: goto, intent: open the settings page, value: settings.html}
+- {action: select, intent: the country dropdown, value: India}
+- {action: select, intent: the language dropdown, value: Hindi}
+- {action: click, intent: the Save button}
+- {action: expect_text, intent: the status message, value: "Saved: India / Hindi"}
+- {action: hover, intent: the Account menu}
+- {action: click, intent: the Sign out link}
+- {action: expect_text, intent: the status message, value: You are signed out.}

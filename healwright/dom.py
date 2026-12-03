@@ -21,7 +21,11 @@ const __hw_clean = s => (s || '').replace(/\s+/g, ' ').trim().slice(0, 120);
 function __hw_fp(el) {
   const tag = el.tagName.toLowerCase();
   const isBtnInput = tag === 'input' && ['submit', 'button', 'reset'].includes((el.type || '').toLowerCase());
-  const text = tag === 'input' ? (isBtnInput ? el.value : '') : el.innerText;
+  // A <select>'s text is its option list, which says nothing about which dropdown it is;
+  // the options go in their own field (D-031).
+  const text = tag === 'input' ? (isBtnInput ? el.value : '') : tag === 'select' ? '' : el.innerText;
+  const options = tag === 'select'
+    ? __hw_clean(Array.from(el.options).map(o => o.label || o.text).join(' | ')).slice(0, 200) : '';
   const labels = el.labels ? Array.from(el.labels).map(l => __hw_clean(l.innerText)).join(' ') : '';
   // Test ids: data-testid (React Testing Library), data-test, data-cy (Cypress), data-qa (D-022).
   let testid = '', testid_attr = '';
@@ -38,11 +42,13 @@ function __hw_fp(el) {
     aria_label: el.getAttribute('aria-label') || '',
     placeholder: el.getAttribute('placeholder') || '',
     role: el.getAttribute('role') || '',
+    popup: el.getAttribute('aria-haspopup') || '',  // it opens a menu (D-031)
     testid,
     testid_attr: testid_attr === 'data-testid' ? '' : testid_attr,  // '' means data-testid
     classes: __hw_clean(el.getAttribute('class')),
     href: el.getAttribute('href') || '',
     label: labels,
+    options,
   };
 }
 function __hw_path(el) {
@@ -86,6 +92,12 @@ CANDIDATE_SELECTORS = {
     "click": (
         "button, a, input[type=submit], input[type=button], input[type=checkbox], input[type=radio], "
         "[role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], select, summary, label"
+    ),
+    "select": "select",
+    # Hover targets: anything clickable, plus elements that open a menu or show a tooltip.
+    "hover": (
+        "button, a, [role=button], [role=link], [role=menuitem], [role=tab], summary, "
+        "[aria-haspopup], [aria-expanded], [title]"
     ),
     "expect_text": "body *",
     "expect_visible": "body *",

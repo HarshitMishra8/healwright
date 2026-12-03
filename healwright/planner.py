@@ -8,7 +8,8 @@ from .spec import Step, TestSpec
 PLAN_SYSTEM = (
     "You turn a plain-English description of a web UI test into structured steps. "
     "Allowed actions: goto (value = URL or path), click, fill (value = text to type), "
-    "expect_text (value = text that must appear), expect_visible. "
+    "select (value = the option to choose in a dropdown), hover (move the mouse over an element, "
+    "e.g. to open a menu), expect_text (value = text that must appear), expect_visible. "
     "Each step needs an 'intent': a short human description of the element, e.g. "
     "'the username field' or 'the Log in button'. Do NOT write CSS selectors. "
     'Reply with JSON only: {"name": "<short test name>", "steps": [{"action": ..., "intent": ..., "value": ...}]}'
@@ -53,6 +54,10 @@ def export_pytest(spec: TestSpec, base_url: str = "") -> str:
             lines.append(f"    {loc}.click()")
         elif s.action == "fill":
             lines.append(f"    {loc}.fill({s.value!r})")
+        elif s.action == "select":
+            lines.append(f"    {loc}.select_option({s.value!r})")
+        elif s.action == "hover":
+            lines.append(f"    {loc}.hover()")
         elif s.action == "expect_text":
             lines.append(f"    expect({loc}).to_contain_text({s.value!r})")
         elif s.action == "expect_visible":

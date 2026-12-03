@@ -13,16 +13,16 @@ from typing import Literal, Optional
 import yaml
 from pydantic import BaseModel, Field
 
-Action = Literal["goto", "click", "fill", "expect_text", "expect_visible"]
+Action = Literal["goto", "click", "fill", "select", "hover", "expect_text", "expect_visible"]
 
 # Actions that act on a page element (everything except goto).
-ELEMENT_ACTIONS = {"click", "fill", "expect_text", "expect_visible"}
+ELEMENT_ACTIONS = {"click", "fill", "select", "hover", "expect_text", "expect_visible"}
 
 
 class Step(BaseModel):
     action: Action
     intent: str = Field(..., description="Plain-English description of the step")
-    value: Optional[str] = Field(None, description="URL for goto, text for fill/expect_text")
+    value: Optional[str] = Field(None, description="URL for goto, text for fill/expect_text, option for select")
     selector: Optional[str] = Field(None, description="Last known working selector (auto-managed)")
     fingerprint: Optional[dict] = Field(None, description="Element attributes from the last good run (auto-managed)")
 

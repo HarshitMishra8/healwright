@@ -27,7 +27,7 @@ Template for new entries:
   Later we may want a TypeScript *export* so teams on TS can use our output (see roadmap).
 
 ## D-002: Working name "Healwright"
-- Date: 2026-11-19 | Status: Accepted, Revisit before first public release
+- Date: 2026-11-19 | Status: Accepted, Revisit before first public release (2026-12-03: name taken on PyPI, see BUILD_LOG Session 11)
 - Context: The package, CLI command and repo need a name.
 - Decision: `healwright` ("heal" + Playwright).
 - Alternatives: none seriously considered yet.
@@ -104,7 +104,7 @@ Template for new entries:
   Some valid first-run matches may now go to the LLM or fail. That is acceptable.
 
 ## D-009: 1.5s probe before healing
-- Date: 2026-11-19 | Status: Accepted, Revisit with real-world sites
+- Date: 2026-11-19 | Status: Accepted, Revisit with real-world sites (flag added: see D-030)
 - Context: A broken selector originally waited the full 3s action timeout before
   healing. The v2 demo took 12.5s.
 - Decision: Wait for the page `load` event, then give the saved selector 1.5s
@@ -388,3 +388,55 @@ Template for new entries:
   unchanged (624 / 605). In the look-alike case the right button now ranks first but usually
   not by the 0.15 margin, so the heuristic still refuses and leaves it to the LLM (D-004,
   D-008). Live saucedemo.com: first run and 15/15 heals unchanged. No slowdown measured.
+
+## D-030: `--probe-ms` flag; keep 1.5s as the default; record each step's time
+- Date: 2026-12-03 | Status: Accepted (extends D-009)
+- Context: Healing 15 broken saucedemo selectors took ~25s, almost all of it the 1.5s probe per
+  step (D-009). D-009 said to make it a flag if that became a problem.
+- Decision: `healwright run` and `healwright inspect` take `--probe-ms` (0-60000, default
+  1500). `0` means "look once": Playwright's own `timeout=0` means "wait forever", which
+  would hang on a broken selector (checked), so 0 uses `is_visible()` instead. The default
+  stays 1500. Each step's time is now in the report (`duration_s`), and the CLI flags steps
+  slower than 5s.
+- Measured (heal run with 15 broken selectors / demo v2 with 4):
+  offline shop 24.9s → 9.9s (500) → 6.1s (250) → 2.3s (0); demo 6.8s → 0.8s (0).
+  Live saucedemo.com at 0: 2.1-2.2s, 15/15 healed, 3 runs. At every value, specs with working
+  selectors had zero unneeded heals (the settle wait after each click, D-023, covers it).
+- Alternatives: (1) Lower the default to 0 or 250: fine on every site measured, but an app that
+  loads data after the page goes quiet would get an unneeded heal, so the safe default stays
+  until there is evidence from slower apps. (2) Per-spec setting in the YAML: not needed yet.
+- Consequences: Demo shot 6 uses `--probe-ms 0` (7.2s → 1.0s). While measuring, a few live
+  runs took 53-96s, even with working selectors and the default probe, all within a couple of
+  minutes. 30 instrumented runs right after were all 2-4s, so it was the site or the network,
+  not the probe. Per-step times will show where the time goes if it happens again.
+
+## D-031: `select` and `hover` actions
+- Date: 2026-12-03 | Status: Accepted
+- Context: Real forms have dropdowns, and many menus only open while the mouse is over them.
+- Decision:
+  - `select` works on native `<select>` elements only. `value` is the option's label or value
+    (Playwright `select_option` matches both). A `<select>`'s `text` is left empty, because its
+    option list doesn't say which dropdown it is. The options go in a new `options` field:
+    scored against the fingerprint (weight 2, like a label), and the dropdown that offers the
+    wanted option gets +3 (like `expect_text`'s value).
+  - `hover` uses click-like candidates plus `[aria-haspopup]`, `[aria-expanded]` and `[title]`,
+    then waits for the page to settle (a menu may open). An element with `aria-haspopup` or a
+    menu role counts as saying "menu", the way a checkbox's type says "checkbox".
+  - "dropdown", "hover" and "over" are stopwords, like "button" and "field".
+- Alternatives: (1) Custom dropdowns (div-based) as one action: they are really click + click,
+  which already works. (2) Hover candidates including every `nav li`: made the `<li>` and its
+  own button tie on the same text, so the step was refused; removed (hovering the button also
+  hovers the `li`).
+- Consequences: Fingerprints may have `options` and `popup`; empty ones aren't saved, so old
+  specs are unchanged. Benchmark numbers unchanged (checked). `export` writes
+  `select_option(...)` / `hover()`; the planner prompt lists both actions.
+
+## D-032: The LLM benchmark is paced, capped, and counts errors separately
+- Date: 2026-12-03 | Status: Accepted (extends D-026)
+- Context: `--llm` asked the LLM on every refused case (~286) with no pause, and an API error
+  (429 rate limit) was counted as "the LLM refused", which would make the LLM look worse.
+- Decision: `--llm-delay` (default 4s, about 15 calls a minute) and `--llm-max` (default 100).
+  Errors get their own count; 3 errors in a row stop the run with the message. With `--llm`
+  the summary goes to `RESULTS_LLM.md`, so the heuristic-only `RESULTS.md` stays as it is.
+- Consequences: The key is read from the environment only (never written). The run needs
+  the owner's key, so the numbers come from a run on Harshit's machine.

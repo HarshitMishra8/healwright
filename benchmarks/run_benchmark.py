@@ -207,7 +207,7 @@ class Case:
     confidence: float | None = None
     picked: str | None = None
     truth: str | None = None
-    llm: str | None = None  # with --llm, on refused cases: correct | wrong | refused
+    llm: str | None = None  # with --llm, on refused cases: correct | wrong | refused | error
 
 
 @dataclass
@@ -272,11 +272,42 @@ def run_case(page: Page, t: Target, level: str, seed: int, keep: list[str], llm=
         case.confidence = res.confidence
         case.picked = _describe(res.candidate)
         case.outcome = "correct" if res.candidate["path"] == cands[truth_i]["path"] else "wrong"
-    elif llm is not None:
+    elif llm is not None and llm.budget_left():
         lr = llm.heal(step, cands)
-        case.llm = "refused" if lr is None else (
-            "correct" if lr.candidate["path"] == cands[truth_i]["path"] else "wrong")
+        if lr is None:
+            case.llm = "error" if llm.last_error else "refused"
+        else:
+            case.llm = "correct" if lr.candidate["path"] == cands[truth_i]["path"] else "wrong"
     return case
+
+
+class PacedLLM(LLMHealer):
+    """The real LLM healer, with a pause between calls and a maximum number of calls.
+
+    Free tiers allow only a few requests per minute. Stops the whole run after 3 errors
+    in a row (wrong key, no quota): every later case would fail the same way.
+    """
+
+    def __init__(self, provider, max_calls: int = 100, delay_s: float = 4.0):
+        super().__init__(provider)
+        self.max_calls, self.delay_s = max_calls, delay_s
+        self.calls = self.errors_in_row = 0
+        self._last = 0.0
+
+    def budget_left(self) -> bool:
+        return self.calls < self.max_calls
+
+    def heal(self, step, cands):
+        wait = self._last + self.delay_s - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        self.calls += 1
+        res = super().heal(step, cands)
+        self._last = time.time()
+        self.errors_in_row = self.errors_in_row + 1 if self.last_error else 0
+        if self.errors_in_row >= 3:
+            raise SystemExit(f"Stopped: 3 LLM errors in a row. Last one: {self.last_error}")
+        return res
 
 
 def _describe(c: dict) -> str:
@@ -285,8 +316,9 @@ def _describe(c: dict) -> str:
 
 
 def run(seeds: int, levels: list[str], scenarios=SCENARIOS, llm_provider=None,
-        progress: bool = True, first_seed: int = 1) -> list[Case]:
-    llm = LLMHealer(llm_provider) if llm_provider else None
+        progress: bool = True, first_seed: int = 1, llm_max: int = 100,
+        llm_delay: float = 4.0) -> list[Case]:
+    llm = PacedLLM(llm_provider, llm_max, llm_delay) if llm_provider else None
     cases: list[Case] = []
     learned = [(name, learn(name, path, url)) for name, path, url in scenarios]
     with sync_playwright() as p:
@@ -320,6 +352,7 @@ def tally(cases: list[Case]) -> dict:
         "healed_rate": c["correct"] / healed if healed else None,  # broken selectors fixed correctly
         "wrong_rate": c["wrong"] / healed if healed else None,
         "llm_correct": llm["correct"], "llm_wrong": llm["wrong"], "llm_refused": llm["refused"],
+        "llm_error": llm["error"], "llm_asked": sum(llm.values()),
     }
 
 
@@ -327,13 +360,17 @@ def _pct(x) -> str:
     return "-" if x is None else f"{100 * x:.1f}%"
 
 
-def markdown(cases: list[Case], seeds: int, levels: list[str], secs: float, first_seed: int = 1) -> str:
+def markdown(cases: list[Case], seeds: int, levels: list[str], secs: float, first_seed: int = 1,
+             llm_name: str | None = None) -> str:
     cmd = f"--seeds {seeds}" + (f" --first-seed {first_seed}" if first_seed != 1 else "")
+    cmd += " --llm" if llm_name else ""
+    who = (f"Heuristic first, then {llm_name} on the cases the heuristic refused."
+           if llm_name else "Heuristic only: no LLM, no internet.")
     lines = [
         "# Healing benchmark results",
         "",
         f"Made by `python benchmarks/run_benchmark.py {cmd}` on {time.strftime('%Y-%m-%d')} "
-        f"(Python {platform.python_version()}, {secs:.0f}s). Heuristic only: no LLM, no internet.",
+        f"(Python {platform.python_version()}, {secs:.0f}s). {who}",
         "How the pages are changed and what the columns mean: see [README.md](README.md).",
         "",
         "## By redesign level",
@@ -352,9 +389,17 @@ def markdown(cases: list[Case], seeds: int, levels: list[str], secs: float, firs
                  f"{t['refused']} | {_pct(t['precision'])} |")
     if t["truth_hidden"]:
         lines += ["", f"{t['truth_hidden']} more cases were left out: the random changes hid the element."]
-    if t["llm_correct"] + t["llm_wrong"] + t["llm_refused"]:
-        lines += ["", f"With `--llm`, on the {t['refused']} refused cases the LLM picked "
-                      f"{t['llm_correct']} correctly, {t['llm_wrong']} wrong and refused {t['llm_refused']}."]
+    if t["llm_asked"]:
+        both = t["correct"] + t["llm_correct"]
+        lines += ["", "## With the LLM", "",
+                  f"The LLM was asked on {t['llm_asked']} of the {t['refused']} refused cases "
+                  f"(`--llm-max` caps the calls).", "",
+                  "| LLM result | Cases |", "|---|---|",
+                  f"| Correct | {t['llm_correct']} |", f"| **Wrong** | **{t['llm_wrong']}** |",
+                  f"| Refused (no candidate fits) | {t['llm_refused']} |",
+                  f"| Error (rate limit, network) | {t['llm_error']} |", "",
+                  f"Heuristic + LLM together: **{both} of {t['needed_heal']}** broken selectors healed "
+                  f"correctly, {t['wrong'] + t['llm_wrong']} wrong."]
 
     lines += ["", "## By scenario (all levels)", "",
               "| Scenario | Steps | Needed healing | Healed correctly | Wrong | Refused |", "|---|---|---|---|---|---|"]
@@ -395,10 +440,13 @@ def main(argv=None) -> int:
     ap.add_argument("--first-seed", type=int, default=1,
                     help="start from another seed, to check a change on redesigns it wasn't tuned on")
     ap.add_argument("--levels", default="small,medium,big")
-    ap.add_argument("--out", default=str(ROOT / "benchmarks" / "RESULTS.md"))
+    ap.add_argument("--out", help="where to write the summary (default RESULTS.md, or RESULTS_LLM.md with --llm)")
     ap.add_argument("--json", help="also write every case as JSON here")
     ap.add_argument("--no-write", action="store_true", help="print the summary, don't write RESULTS.md")
     ap.add_argument("--llm", action="store_true", help="ask the configured LLM on refused cases (costs API calls)")
+    ap.add_argument("--llm-max", type=int, default=100, help="at most this many LLM calls (default 100)")
+    ap.add_argument("--llm-delay", type=float, default=4.0,
+                    help="seconds between LLM calls; free tiers allow ~15 a minute (default 4)")
     a = ap.parse_args(argv)
     levels = [x.strip() for x in a.levels.split(",") if x.strip()]
     for lv in levels:
@@ -412,12 +460,15 @@ def main(argv=None) -> int:
             ap.error("--llm: no LLM is configured (see README, 'LLM providers')")
 
     t0 = time.time()
-    cases = run(a.seeds, levels, llm_provider=provider, first_seed=a.first_seed)
-    md = markdown(cases, a.seeds, levels, time.time() - t0, a.first_seed)
+    cases = run(a.seeds, levels, llm_provider=provider, first_seed=a.first_seed,
+                llm_max=a.llm_max, llm_delay=a.llm_delay)
+    llm_name = f"{provider.name} ({getattr(provider, 'model', '?')})" if provider else None
+    md = markdown(cases, a.seeds, levels, time.time() - t0, a.first_seed, llm_name)
     print(md)
     if not a.no_write:
-        Path(a.out).write_text(md)
-        print(f"Wrote {a.out}", file=sys.stderr)
+        out = a.out or str(ROOT / "benchmarks" / ("RESULTS_LLM.md" if provider else "RESULTS.md"))
+        Path(out).write_text(md)
+        print(f"Wrote {out}", file=sys.stderr)
     if a.json:
         Path(a.json).write_text(json.dumps([asdict(c) for c in cases], indent=1))
     return 0

@@ -109,9 +109,10 @@ at the very first field. Someone now has to fix it by hand."
 
 ### Shot 6: Healwright heals (1:12-1:30)
 ```bash
-healwright run login_test.yaml --base-url "$V2" --no-llm --html report.html
+healwright run login_test.yaml --base-url "$V2" --no-llm --probe-ms 0 --html report.html
 ```
-**Expected** (about 7s):
+`--probe-ms 0` heals at once instead of giving each old selector 1.5s first (D-030).
+**Expected** (about 1s):
 ```
 [HEAL ] 2. fill           the username field
            -> input[id="user-field"]  (heuristic, confidence 0.58)
@@ -126,10 +127,10 @@ healwright run login_test.yaml --base-url "$V2" --no-llm --html report.html
            -> section[role="status"]  (heuristic, confidence 0.55)
            was div[id="welcome"]
 
-PASSED in 7.19s, 4 step(s) found/healed
+PASSED in 1.01s, 4 step(s) found/healed
 ```
 **Say:** "Healwright notices each selector is broken and finds the element again from the
-fingerprint and the intent. All four steps healed, free and offline: no AI call needed. If
+fingerprint and the intent. All four steps healed in about a second, free and offline: no AI call needed. If
 it isn't sure, it fails instead of guessing, or asks an LLM to pick from the real elements."
 
 ### Shot 7: the report (1:30-1:50)

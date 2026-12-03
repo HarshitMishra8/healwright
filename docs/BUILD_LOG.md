@@ -519,3 +519,94 @@ difference is the product name next to them.
 ### Next steps
 1. (Ask first) `--llm` benchmark run with Gemini's free tier, to publish "heuristic + LLM".
 2. Remaining roadmap: `--probe-ms`, `select`/`hover`, repo rename, PyPI name check.
+
+## Session 10: 2026-12-03, `--probe-ms` flag (D-030)
+
+**Goal:** make healing runs fast when you want (roadmap; Harshit chose it). The saucedemo heal
+run spent ~22 of its 25s just waiting 1.5s for each broken selector.
+
+### What changed
+| File | Change |
+|---|---|
+| `healwright/runner.py` | `DEFAULT_PROBE_MS`, `run_file(probe_ms=...)`; probe 0 looks once (no hang); `StepResult.duration_s`; `SLOW_STEP_S` |
+| `healwright/cli.py` | `--probe-ms` on `run` and `inspect` (0-60000); "slow: this step took Xs" note |
+| `tests/test_runner.py` | 3 tests: probe 0 heals and is faster, working selectors aren't healed; CLI accepts 0, rejects -1; per-step times |
+| `README.md`, `examples/saucedemo/README.md`, `docs/DEMO_SCRIPT.md` | Flag documented; demo shot 6 uses `--probe-ms 0` |
+
+### Measured
+| Probe | Shop heal (15 broken) | Shop, working selectors | Demo v2 heal (4 broken) |
+|---|---|---|---|
+| 1500 (default) | 24.9s | 16 ok, 2.3s | 6.8s |
+| 500 | 9.9s | 16 ok | 2.8s |
+| 250 | 6.1s | 16 ok | 1.8s |
+| 100 | 3.8s | 16 ok | 1.2s |
+| 0 | 2.3s | 16 ok | 0.8s |
+Live saucedemo.com at probe 0, 3 runs: working selectors 16 ok in 2.1s; broken 15/15 healed in 2.1-2.2s.
+
+Demo shot 6 with `--probe-ms 0 --html`: PASSED in 1.01s, same confidences (0.58, 0.72, 0.58, 0.55);
+report checked in Chromium.
+
+### Bugs / oddities
+- **Playwright `timeout=0` = wait forever.** A first version passed probe 0 straight through;
+  a test script proved a missing selector then hangs (killed after 12s). Now 0 uses `is_visible()`.
+- **Slow live runs came back:** during one 2-minute window, runs took 53s, 70s and 96s, one of
+  them with working selectors and probe 250, so not caused by this change. Then 30 timed runs
+  (each slow helper logged) were all 2.0-3.7s. Same as Session 6's 109s run: most likely
+  saucedemo.com or the network. Added per-step `duration_s` and the CLI "slow" note so the
+  next one shows which step it was.
+
+Tests: **58 passed**.
+
+### Next steps
+1. If a slow run shows up again, read the per-step times and see if it's `goto`, a click's
+   settle (load event) or the probe.
+2. Remaining roadmap (ask first): `select`/`hover`, `--llm` benchmark, repo rename, PyPI name check.
+
+
+## Session 11: 2026-12-03, select/hover, LLM benchmark, name check
+
+**Goal:** Harshit asked for all remaining options: repo rename, PyPI name check, `select`/`hover`,
+LLM benchmark.
+
+### Name check (D-002, D-021): the name is taken
+- **PyPI:** `healwright` exists. Version 0.1.0, uploaded 2026-09-04 by awarse-labs:
+  "Autonomous self-healing Playwright test automation agent and MCP server." Same name,
+  same idea. (`heal-wright`, `healwright-cli`, `healwright-ai`, `intentwright`,
+  `selfheal-playwright` are free on PyPI today; PyPI may still refuse names too close to an
+  existing one.)
+- **GitHub:** `HarshitMishra8/Healwright` (the old repo) doesn't show publicly: private or
+  deleted. If it still exists, `healwright_` can't be renamed to `healwright`, because GitHub
+  names ignore case. `awarse-labs/healwright` isn't public either.
+- So the rename is now a naming decision (keep "Healwright" or pick a new name), which is
+  Harshit's. Asked in chat; nothing renamed yet.
+
+### select and hover (D-031)
+| File | Change |
+|---|---|
+| `healwright/spec.py` | `select`, `hover` actions |
+| `healwright/dom.py` | `options` (select) and `popup` (aria-haspopup) in fingerprints; candidate lists for both |
+| `healwright/healer.py` | `options` scored; +3 for the dropdown with the wanted option; "menu" kind word; new stopwords |
+| `healwright/runner.py` | `select_option` / `hover`, then settle; fingerprint before acting |
+| `healwright/planner.py` | Prompt and `export` know both |
+| `tests/fixtures/settings/` | Page with two dropdowns and a CSS hover menu, `?v=2` redesign; spec |
+| `tests/test_select_hover.py` | 6 tests |
+
+Results on the fixture: first run 7/7 found (2.9s); re-run 0 heals; v2 redesign 5/5 healed by
+the heuristic, including "Country" → "Region" (0.40, found through its options) and
+"Sign out" inside the hover menu.
+Bugs found on the way: "the Account menu" failed at first ("menu" is nowhere on the button,
+fixed with `aria-haspopup`); `nav li` candidates tied with their own buttons (removed); the
+fixture's v2 ids collided (fixed). Benchmark re-run: identical numbers.
+
+### LLM benchmark (D-032)
+`--llm-delay`, `--llm-max`, errors counted apart, stop after 3 errors in a row,
+`RESULTS_LLM.md`. 3 new tests with a fake LLM; the real CLI path was checked with an Ollama
+provider that isn't running: it stopped cleanly after 3 errors. **Not run against a real LLM**:
+it needs Harshit's key (commands in `benchmarks/README.md`).
+
+Tests: **67 passed**.
+
+### Next steps
+1. Harshit: decide the name (see chat), then rename the repo on GitHub.
+2. Harshit: run the LLM benchmark with their Gemini key; commit `RESULTS_LLM.md`; add the
+   "heuristic + LLM" number to the README.

@@ -10,7 +10,7 @@ import click
 from .llm import LLMError, default_provider
 from .planner import export_pytest, plan
 from .report import write_html
-from .runner import Runner, run_file
+from .runner import DEFAULT_PROBE_MS, SLOW_STEP_S, Runner, run_file
 from .spec import TestSpec
 
 ICONS = {"ok": "PASS ", "resolved": "FOUND", "healed": "HEAL ", "failed": "FAIL "}
@@ -37,12 +37,15 @@ def main() -> None:
 @click.option("--report", "report_path", type=click.Path(dir_okay=False), help="Write a JSON report here.")
 @click.option("--html", "html_path", type=click.Path(dir_okay=False),
               help="Write a visual HTML report (with screenshots) here.")
-def run(spec_path, base_url, update, no_llm, headed, report_path, html_path) -> None:
+@click.option("--probe-ms", type=click.IntRange(0, 60000), default=DEFAULT_PROBE_MS, show_default=True,
+              help="How long a saved selector may take to appear before healing starts. "
+                   "Lower = faster heals; raise it for slow apps.")
+def run(spec_path, base_url, update, no_llm, headed, report_path, html_path, probe_ms) -> None:
     """Run a test spec, healing broken selectors."""
     provider = None if no_llm else _provider()
     click.echo(f"LLM healing: {f'on ({provider.name}, {provider.model})' if provider else 'off'}")
     report = run_file(spec_path, base_url=base_url, update=update, provider=provider, headed=headed,
-                      capture=bool(html_path))
+                      capture=bool(html_path), probe_ms=probe_ms)
 
     for s in report.steps:
         line = f"[{ICONS[s.status]}] {s.index + 1}. {s.action:<14} {s.intent}"
@@ -52,6 +55,8 @@ def run(spec_path, base_url, update, no_llm, headed, report_path, html_path) -> 
                 line += f"\n           was {s.old_selector}"
         if s.error:
             line += f"\n           {s.error}"
+        if s.duration_s > SLOW_STEP_S:
+            line += f"\n           slow: this step took {s.duration_s}s (slow site or network?)"
         click.echo(line)
 
     click.echo(f"\n{'PASSED' if report.passed else 'FAILED'} in {report.duration_s}s, "
@@ -103,7 +108,10 @@ def export(spec_path, out, base_url) -> None:
 @click.option("--base-url", help="Prefix for relative goto URLs (overrides the spec).")
 @click.option("--top", default=8, show_default=True, help="How many candidates to list.")
 @click.option("--headed", is_flag=True, help="Show the browser window.")
-def inspect(spec_path, step_no, base_url, top, headed) -> None:
+@click.option("--probe-ms", type=click.IntRange(0, 60000), default=DEFAULT_PROBE_MS, show_default=True,
+              help="How long a saved selector may take to appear before healing starts. "
+                   "Lower = faster heals; raise it for slow apps.")
+def inspect(spec_path, step_no, base_url, top, headed, probe_ms) -> None:
     """Show what Healwright sees for one step: candidates, scores and its decision.
 
     Runs the steps before STEP (nothing is saved, no LLM is called), then lists the
@@ -111,7 +119,7 @@ def inspect(spec_path, step_no, base_url, top, headed) -> None:
     """
     spec = TestSpec.load(spec_path)
     try:
-        info = Runner(headed=headed).inspect(spec, step_no, base_url=base_url, top=top)
+        info = Runner(headed=headed, probe_ms=probe_ms).inspect(spec, step_no, base_url=base_url, top=top)
     except ValueError as e:
         raise click.ClickException(str(e)) from e
     click.echo(f"Step {step_no}: {info['action']} {info['intent']!r}"

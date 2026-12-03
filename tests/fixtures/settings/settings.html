@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!--
+  Test page for the select and hover actions (BUILD_LOG Session 11, D-031).
+  - two dropdowns (Country, Language) that only differ by label and options;
+  - an "Account" menu whose links only appear while the mouse is over it (CSS :hover);
+  - settings.html?v=2 is a redesign: new ids and classes, no names, new labels
+    ("Country" -> "Region", "Save" -> "Save changes", "Account" -> "My account").
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<style>
+  body { font-family: sans-serif; margin: 0; }
+  nav { display: flex; gap: 20px; padding: 10px 20px; background: #223; color: #fff; }
+  nav a, nav button { color: #fff; background: none; border: 0; font: inherit; cursor: pointer; }
+  .menu { position: relative; list-style: none; margin: 0; padding: 0; }
+  .menu ul { display: none; position: absolute; top: 100%; left: 0; background: #334; list-style: none;
+             margin: 0; padding: 6px 10px; min-width: 120px; }
+  .menu:hover ul { display: block; }
+  main { max-width: 480px; margin: 30px auto; }
+  label { display: block; margin-top: 12px; }
+  select { display: block; padding: 4px; margin-top: 4px; }
+  #status { margin-top: 16px; color: #186; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const V2 = new URLSearchParams(location.search).get('v') === '2';
+const hash = s => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 9973, 7);
+const id = s => V2 ? `id="s-${hash(s)}"` : `id="${s}" name="${s}"`;
+const L = V2
+  ? { account: 'My account', country: 'Region', language: 'Display language', save: 'Save changes', home: 'Dashboard' }
+  : { account: 'Account', country: 'Country', language: 'Language', save: 'Save', home: 'Home' };
+document.getElementById('app').innerHTML = `
+  <nav class="${V2 ? 'topbar' : 'nav'}">
+    <a href="#home" ${id('home-link')}>${L.home}</a>
+    <ul><li class="menu ${V2 ? 'dd' : 'account-menu'}">
+      <button type="button" aria-haspopup="true" ${id('account-btn')}>${L.account}</button>
+      <ul>
+        <li><a href="#profile" ${id('profile-link')}>Profile</a></li>
+        <li><a href="#signout" ${id('signout-link')} onclick="signOut()">Sign out</a></li>
+      </ul>
+    </li></ul>
+  </nav>
+  <main>
+    <h1>Settings</h1>
+    <form onsubmit="save(); return false">
+      <label for="${V2 ? 's-reg' : 'country'}">${L.country}</label>
+      <select ${V2 ? 'id="s-reg"' : 'id="country" name="country"'} class="${V2 ? 'pick' : 'form-select'}">
+        <option value="">Choose...</option><option value="in">India</option>
+        <option value="jp">Japan</option><option value="br">Brazil</option>
+      </select>
+      <label for="${V2 ? 's-lang' : 'language'}">${L.language}</label>
+      <select ${V2 ? 'id="s-lang"' : 'id="language" name="language"'} class="${V2 ? 'pick' : 'form-select'}">
+        <option value="en">English</option><option value="hi">Hindi</option><option value="ja">Japanese</option>
+      </select>
+      <button type="submit" ${id('save-btn')} class="${V2 ? 'cta' : 'btn btn-primary'}">${L.save}</button>
+    </form>
+    <p id="status" role="status"></p>
+  </main>`;
+function save() {
+  const sel = document.querySelectorAll('select');
+  document.getElementById('status').textContent =
+    'Saved: ' + sel[0].selectedOptions[0].text + ' / ' + sel[1].selectedOptions[0].text;
+}
+function signOut() { document.getElementById('status').textContent = 'You are signed out.'; }
+</script>
+</body>
+</html>

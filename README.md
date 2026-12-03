@@ -51,7 +51,16 @@ steps:
 - {action: click,       intent: the Log in button}
 - {action: expect_text, intent: the welcome message, value: "Welcome, asha!"}
 ```
-Actions: `goto`, `click`, `fill`, `expect_text`, `expect_visible`.
+| Action | `value` | Example |
+|---|---|---|
+| `goto` | URL or path | `{action: goto, intent: open the shop, value: /}` |
+| `click` | - | `{action: click, intent: the Checkout button}` |
+| `fill` | text to type | `{action: fill, intent: the email field, value: a@b.com}` |
+| `select` | option to choose (its label or value) | `{action: select, intent: the country dropdown, value: India}` |
+| `hover` | - | `{action: hover, intent: the Account menu}` (opens hover menus) |
+| `expect_text` | text that must appear | `{action: expect_text, intent: the total, value: "$32.39"}` |
+| `expect_visible` | - | `{action: expect_visible, intent: the cart badge}` |
+
 `selector` and `fingerprint` are added automatically, so don't write them yourself.
 
 Or generate one from a sentence (needs an LLM; see "Choosing an LLM"):
@@ -63,7 +72,7 @@ healwright plan "Log in as asha with password s3cret and check the welcome messa
 ## Commands
 | Command | What it does |
 |---|---|
-| `healwright run SPEC [--base-url URL] [--update] [--no-llm] [--headed] [--report out.json] [--html report.html]` | Run, heal, report |
+| `healwright run SPEC [--base-url URL] [--update] [--no-llm] [--headed] [--report out.json] [--html report.html] [--probe-ms 1500]` | Run, heal, report |
 | `healwright plan "DESCRIPTION" --url URL -o SPEC` | Plain English to test spec |
 | `healwright export SPEC -o test_x.py` | Spec to plain Playwright test |
 | `healwright inspect SPEC --step N` | Debug one step: the candidates it sees, their scores, and its decision |
@@ -105,7 +114,8 @@ open report.html        # macOS; on Windows: start report.html
 ## How it works
 1. **Fingerprint:** on each successful step, store the element's tag, id, name, text,
    label, placeholder, test id and classes.
-2. **Detect:** on the next run, if the saved selector doesn't appear within 1.5s, start healing.
+2. **Detect:** on the next run, if the saved selector doesn't appear within 1.5s, start healing
+   (`--probe-ms`: lower it for fast or local sites, raise it for slow apps).
    After every click it first waits for the page to stop changing, so single-page apps
    (React, Vue) have drawn the next screen before it looks.
 3. **Score:** compare every visible candidate with the fingerprint and the intent words.
@@ -151,7 +161,8 @@ docs/         DECISIONS.md (why), BUILD_LOG.md (what & how, per session)
 - [x] Live-test the LLM planner and healer
 - [x] HTML heal report (before/after)
 - [x] Run on a real site (saucedemo.com)
-- [ ] `select`, `hover`, iframes, shadow DOM
+- [x] `select` and `hover` actions
+- [ ] iframes, shadow DOM, custom (non-`<select>`) dropdowns
 - [x] Healing accuracy benchmark (generated redesigns)
 - [ ] Benchmark on real before/after redesigns of public sites
 - [ ] TypeScript export

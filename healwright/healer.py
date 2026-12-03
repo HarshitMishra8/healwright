@@ -22,6 +22,7 @@ STOPWORDS = {
     "the", "a", "an", "on", "in", "into", "to", "of", "and", "or", "with", "for", "at",
     "click", "press", "tap", "enter", "type", "fill", "check", "that", "see", "shows",
     "should", "is", "be", "visible", "page", "field", "box", "input", "button", "link", "it",
+    "dropdown", "hover", "over",
 }
 
 # Confidence rules for the heuristic (tuned on the demo + tests; see BUILD_LOG).
@@ -70,14 +71,23 @@ def _id_sim(a: str, b: str) -> float:
 def _compatible(action: str, c: dict) -> bool:
     if action == "fill":
         return c["tag"] in ("input", "textarea") or c.get("role") == "textbox" or c["tag"] not in ("button", "a")
-    if action == "click":
+    if action == "select":
+        return c["tag"] == "select"
+    if action in ("click", "hover"):
         return not (c["tag"] == "input" and c.get("type") in ("", "text", "email", "password", "search", "tel", "url", "number"))
     return True
 
 
+def _kind_words(c: dict) -> set[str]:
+    """What kind of control it is, as a person would say it (D-031)."""
+    if c.get("popup") or c.get("role") in ("menu", "menuitem", "menubar"):
+        return {"menu"}
+    return set()
+
+
 def _cand_words(c: dict) -> set[str]:
     """Words a candidate says about itself (text, label, ids ...)."""
-    words: set[str] = set()
+    words: set[str] = _kind_words(c)
     for key in ("text", "aria_label", "placeholder", "label", "name", "id", "testid", "type"):
         words |= _words(c.get(key, ""))
     return words
@@ -85,7 +95,7 @@ def _cand_words(c: dict) -> set[str]:
 
 def _visible_words(c: dict) -> set[str]:
     """Words a person can see on the element (its type counts: a checkbox looks like one)."""
-    words = _words(c.get("type", ""))
+    words = _words(c.get("type", "")) | _kind_words(c)
     for key in VISIBLE_KEYS:
         words |= _words(c.get(key, ""))
     return words
@@ -130,7 +140,7 @@ def score(c: dict, step: Step, weights: dict[str, float] | None = None) -> tuple
             if fp.get(key):
                 top += w
                 s += w if fp[key] == c.get(key) else w * 0.5 * _id_sim(fp[key], c.get(key, ""))
-        for key, w in (("text", 3), ("aria_label", 2), ("placeholder", 2), ("label", 2)):
+        for key, w in (("text", 3), ("aria_label", 2), ("placeholder", 2), ("label", 2), ("options", 2)):
             if fp.get(key):
                 top += w
                 s += w * _sim(fp[key], c.get(key, ""))
@@ -164,6 +174,12 @@ def score(c: dict, step: Step, weights: dict[str, float] | None = None) -> tuple
     if step.action == "expect_text" and step.value:
         top += 3
         s += 3 if step.value.lower() in c.get("text", "").lower() else 0
+
+    # select: the dropdown that offers the option we want to pick (D-031).
+    if step.action == "select" and step.value:
+        top += 3
+        opts = [o.strip().lower() for o in c.get("options", "").split("|")]
+        s += 3 if step.value.strip().lower() in opts else 0
 
     return s, max(top, 1.0)
 

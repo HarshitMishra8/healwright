@@ -56,7 +56,7 @@ def test_llm_is_only_asked_when_the_heuristic_refuses(targets):
     from healwright.llm import FakeProvider
     page, ts = targets
     fake = FakeProvider(lambda system, user: '{"index": 0, "confidence": 0.9, "reason": "first"}')
-    llm = rb.LLMHealer(fake)
+    llm = rb.PacedLLM(fake, max_calls=10_000, delay_s=0)
     cases = [rb.run_case(page, t, "big", s, [], llm) for s in range(1, 6) for t in ts]
     assert len(fake.calls) == sum(c.outcome == "refused" for c in cases) > 0
     assert all(c.llm for c in cases if c.outcome == "refused")
@@ -70,3 +70,40 @@ def test_summary_table():
     assert t["precision"] == pytest.approx(2 / 3)
     md = rb.markdown(cases, 1, ["big"], 1.0)
     assert "| big | 5 | 1 | 4 | 2 (50.0%) | **1 (25.0%)** | 1 | 66.7% |" in md
+
+
+def test_llm_errors_are_counted_apart_and_capped(targets):
+    from healwright.llm import FakeProvider
+    page, ts = targets
+
+    def broken(system, user):
+        raise RuntimeError("HTTP 429 rate limit")
+    llm = rb.PacedLLM(FakeProvider(broken), max_calls=2, delay_s=0)
+    cases = [rb.run_case(page, t, "big", s, [], llm) for s in range(1, 4) for t in ts]
+    asked = [c for c in cases if c.llm]
+    assert [c.llm for c in asked] == ["error", "error"]          # not "refused"
+    assert llm.calls == 2                                        # --llm-max
+    t = rb.tally(cases)
+    assert (t["llm_asked"], t["llm_error"]) == (2, 2)
+
+
+def test_three_llm_errors_in_a_row_stop_the_run(targets):
+    from healwright.llm import FakeProvider
+    page, ts = targets
+
+    def broken(system, user):
+        raise RuntimeError("HTTP 401 key rejected")
+    llm = rb.PacedLLM(FakeProvider(broken), max_calls=100, delay_s=0)
+    with pytest.raises(SystemExit, match="3 LLM errors in a row"):
+        for s in range(1, 20):
+            for t in ts:
+                rb.run_case(page, t, "big", s, [], llm)
+
+
+def test_llm_section_in_summary():
+    cases = [rb.Case("s", 2, "click", "x", "big", 1, "refused", llm=r) for r in ("correct", "correct", "wrong", "error")]
+    cases.append(rb.Case("s", 2, "click", "x", "big", 1, "correct"))
+    md = rb.markdown(cases, 1, ["big"], 1.0, llm_name="gemini (test)")
+    assert "then gemini (test) on the cases the heuristic refused" in md
+    assert "| **Wrong** | **1** |" in md and "| Error (rate limit, network) | 1 |" in md
+    assert "**3 of 5** broken selectors healed correctly, 1 wrong" in md

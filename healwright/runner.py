@@ -28,6 +28,7 @@ class StepResult:
     confidence: float | None = None
     reason: str | None = None
     error: str | None = None
+    duration_s: float = 0.0  # time for this step, to find slow ones (D-030)
     screenshot: bytes | None = field(default=None, repr=False)  # PNG, only with capture=True
 
 
@@ -52,10 +53,13 @@ class RunReport:
         return json.dumps(data, indent=2)
 
 
+SLOW_STEP_S = 5          # the CLI points out steps slower than this (D-030)
+
 # Waiting for single-page apps to finish drawing after a click (D-023).
 SETTLE_QUIET_MS = 150   # the DOM must be unchanged this long...
 SETTLE_MAX_MS = 2000    # ...but never wait longer than this
 HEAL_RETRY_MS = 250     # how often we look again for a late element
+DEFAULT_PROBE_MS = 1500  # how long a saved selector gets before we heal (D-009, --probe-ms D-030)
 
 _SETTLE_JS = """([quiet, max]) => new Promise(resolve => {
   let timer;
@@ -73,7 +77,7 @@ class StepFailed(Exception):
 
 class Runner:
     def __init__(self, provider: LLMProvider | None = None, timeout_ms: int = 3000,
-                 probe_ms: int = 1500, headed: bool = False, capture: bool = False):
+                 probe_ms: int = DEFAULT_PROBE_MS, headed: bool = False, capture: bool = False):
         self.healers = [HeuristicHealer()] + ([LLMHealer(provider)] if provider else [])
         self.provider = provider
         self.capture = capture  # take screenshots for the HTML report (D-020)
@@ -92,7 +96,9 @@ class Runner:
             browser = p.chromium.launch(headless=not self.headed)
             page = browser.new_page()
             for i, step in enumerate(spec.steps):
+                t_step = time.time()
                 res = self._run_step(page, i, step, base)
+                res.duration_s = round(time.time() - t_step, 2)
                 report.steps.append(res)
                 if res.status == "failed":
                     report.passed = False
@@ -186,7 +192,7 @@ class Runner:
             # taken BEFORE acting: a click may navigate away, and then the element no longer
             # exists (D-023). Checks (expect_*) are fingerprinted after they pass, when any
             # late text has arrived.
-            if step.action in ("click", "fill"):
+            if step.action in ("click", "fill", "select", "hover"):
                 fp = dom.fingerprint(page, res.selector, timeout_ms=self.timeout_ms)
                 self._act(page, step, res.selector)
             else:
@@ -247,6 +253,8 @@ class Runner:
     def _usable(self, page: Page, sel: str) -> bool:
         try:
             page.wait_for_load_state("load", timeout=self.timeout_ms)
+            if self.probe_ms <= 0:  # look once; Playwright's timeout=0 would mean "wait forever"
+                return page.locator(sel).is_visible()
             page.locator(sel).wait_for(state="visible", timeout=self.probe_ms)
             return True
         except Exception:
@@ -299,6 +307,12 @@ class Runner:
         if step.action == "click":
             loc.click(timeout=self.timeout_ms)
             self._settle(page)
+        elif step.action == "hover":
+            loc.hover(timeout=self.timeout_ms)
+            self._settle(page)  # a menu may open
+        elif step.action == "select":
+            loc.select_option(step.value or "", timeout=self.timeout_ms)  # by value or label
+            self._settle(page)
         elif step.action == "fill":
             loc.fill(step.value or "", timeout=self.timeout_ms)
         elif step.action == "expect_text":
@@ -309,9 +323,10 @@ class Runner:
 
 def run_file(path: str | Path, base_url: str | None = None, update: bool = False,
              provider: LLMProvider | None = None, headed: bool = False,
-             capture: bool = False) -> RunReport:
+             capture: bool = False, probe_ms: int = DEFAULT_PROBE_MS) -> RunReport:
     spec = TestSpec.load(path)
-    report = Runner(provider=provider, headed=headed, capture=capture).run(spec, base_url=base_url)
+    report = Runner(provider=provider, headed=headed, capture=capture,
+                    probe_ms=probe_ms).run(spec, base_url=base_url)
     if update and report.passed:
         spec.save(path)  # only a fully passing run may rewrite the test (DECISIONS D-007)
     return report
