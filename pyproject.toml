@@ -3,7 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "healwright"
+# "healwright" on PyPI is someone else's project; ours is healwright-cli (D-033).
+# The command and the Python package are still `healwright`.
+name = "healwright-cli"
 version = "0.1.0"
 description = "Self-healing Playwright tests written in plain English."
 readme = "README.md"
@@ -14,6 +16,9 @@ dependencies = [
   "PyYAML>=6",
   "click>=8",
 ]
+
+[project.urls]
+Repository = "https://github.com/HarshitMishra8/healwright"
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]

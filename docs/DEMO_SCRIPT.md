@@ -51,7 +51,7 @@ Run the whole flow once as a practice run, then do the `rm -rf` block again befo
 | 8 | 1:50-2:00 | saucedemo README / GitHub page | Real site + close |
 
 ### Shot 1: hook (0:00-0:10)
-**Screen:** the README title on GitHub (`github.com/HarshitMishra8/healwright_`), with the green tests badge.
+**Screen:** the README title on GitHub (`github.com/HarshitMishra8/healwright`), with the green tests badge.
 **Say:** "UI tests break every time someone renames a button or a CSS class. I built
 Healwright: Playwright tests written in plain English, that fix themselves."
 

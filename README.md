@@ -1,6 +1,6 @@
 # Healwright
 
-![tests](https://github.com/HarshitMishra8/healwright_/actions/workflows/tests.yml/badge.svg)
+![tests](https://github.com/HarshitMishra8/healwright/actions/workflows/tests.yml/badge.svg)
 
 **Self-healing Playwright tests, written in plain English.**
 
@@ -40,6 +40,9 @@ healwright run my_test.yaml --base-url "file://$PWD/examples/demo_site/v1/" --up
 healwright run my_test.yaml --base-url "file://$PWD/examples/demo_site/v2/"           # heal
 ```
 `v2` is a "redesign" of `v1` in which every id, name, class and button label has changed.
+
+Not on PyPI yet. When it is, the package will be **`healwright-cli`**; the command stays
+`healwright`. (The PyPI package called `healwright` is a different, unrelated project.)
 
 ## Writing a test
 ```yaml

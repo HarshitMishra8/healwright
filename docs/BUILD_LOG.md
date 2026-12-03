@@ -610,3 +610,19 @@ Tests: **67 passed**.
 1. Harshit: decide the name (see chat), then rename the repo on GitHub.
 2. Harshit: run the LLM benchmark with their Gemini key; commit `RESULTS_LLM.md`; add the
    "heuristic + LLM" number to the README.
+
+## Session 12: 2026-12-03, keep the name (D-033)
+
+Harshit chose option A: keep "Healwright".
+| File | Change |
+|---|---|
+| `pyproject.toml` | Distribution name `healwright-cli`; `Repository` URL (renamed repo) |
+| `README.md` | Badge URL → `HarshitMishra8/healwright`; note about the PyPI name |
+| `docs/DEMO_SCRIPT.md` | GitHub URL → `HarshitMishra8/healwright` |
+| `docs/DECISIONS.md` | D-033; D-002 superseded; D-021 note |
+
+Reinstalled the venv as `healwright-cli` (uninstalled the old `healwright` dist first, so two
+dists don't own the same files). Command and imports unchanged.
+
+**Order matters:** rename the repo on GitHub *before* pushing this, or the README badge points
+to a repo that doesn't exist yet. Steps are in chat.

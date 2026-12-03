@@ -27,7 +27,7 @@ Template for new entries:
   Later we may want a TypeScript *export* so teams on TS can use our output (see roadmap).
 
 ## D-002: Working name "Healwright"
-- Date: 2026-11-19 | Status: Accepted, Revisit before first public release (2026-12-03: name taken on PyPI, see BUILD_LOG Session 11)
+- Date: 2026-11-19 | Status: Superseded by D-033
 - Context: The package, CLI command and repo need a name.
 - Decision: `healwright` ("heal" + Playwright).
 - Alternatives: none seriously considered yet.
@@ -242,7 +242,7 @@ Template for new entries:
   6 new tests (33 total), including one that checks a `<script>` in a test name can't run.
 
 ## D-021: Project moved to a fresh repo, `HarshitMishra8/healwright_`
-- Date: 2026-11-22 | Status: Accepted (chosen by project owner)
+- Date: 2026-11-22 | Status: Accepted (chosen by project owner); rename settled by D-033
 - Context: Even after rewriting history (D-016), the old repo `HarshitMishra8/Healwright`
   could still list the AI assistant as a contributor.
 - Decision: Start a new repo `healwright_` from a clean folder, with one "initial commit" by
@@ -440,3 +440,22 @@ Template for new entries:
   the summary goes to `RESULTS_LLM.md`, so the heuristic-only `RESULTS.md` stays as it is.
 - Consequences: The key is read from the environment only (never written). The run needs
   the owner's key, so the numbers come from a run on Harshit's machine.
+
+## D-033: Keep the name Healwright; repo `healwright`, PyPI package `healwright-cli`
+- Date: 2026-12-03 | Status: Accepted (chosen by project owner; supersedes D-002)
+- Context: The PyPI name `healwright` was taken on 2026-09-04 by another project with the
+  same idea (awarse-labs, "self-healing Playwright test automation agent"). The repo was
+  still called `healwright_` (D-021).
+- Decision: Harshit chose to keep "Healwright" (option A, over a new name like "Intentwright").
+  - GitHub repo: rename `healwright_` → `healwright` (Harshit does this on GitHub). If the old
+    `Healwright` repo still exists, it must be renamed or deleted first: GitHub repo names
+    ignore case.
+  - PyPI distribution name: `healwright-cli` (free on 2026-12-03). The command `healwright` and
+    the import `healwright` stay, so no code or spec changes.
+  - The README says the PyPI `healwright` package is a different project.
+- Alternatives: (B) rename to "Intentwright": no clash, but changes every file, command and
+  link. (C) another new name.
+- Consequences: Installing both `healwright` (theirs) and `healwright-cli` (ours) in one
+  environment would clash, since both provide the `healwright` import. PyPI may still refuse
+  `healwright-cli` as too similar; that only shows at the first upload. The local folder
+  stays `~/Desktop/healwright_` (renaming it would break `.venv`, and it isn't visible anywhere).
